@@ -1,7 +1,7 @@
 {
   "name": "fortnite-build-archive",
   "version": "0.2.0",
-  "description": "Archive tooling for Fortnite build 41.30: manifest checks, notes and the dump index.",,
+  "description": "Archive tooling for Fortnite build 41.30: manifest checks, notes and the dump index.",
   "type": "module",
   "license": "MIT",
   "repository": {
