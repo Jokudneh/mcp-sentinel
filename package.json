@@ -6,11 +6,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/blankbydefault/fortnite-build-archive.git"
+    "url": "https://github.com/blankbydefault/fortnite-build-41.30.git"
   },
-  "homepage": "https://github.com/blankbydefault/fortnite-build-archive#readme",
+  "homepage": "https://github.com/blankbydefault/fortnite-build-41.30#readme",
   "bugs": {
-    "url": "https://github.com/blankbydefault/fortnite-build-archive/issues"
+    "url": "https://github.com/blankbydefault/fortnite-build-41.30/issues"
   },
   "keywords": [
     "fortnite",
@@ -25,7 +25,7 @@
     "node": ">=20.0.0"
   },
   "bin": {
-    "fortnite-build-archive": "./dist/cli.js"
+    "fortnite-build-41.30": "./dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
