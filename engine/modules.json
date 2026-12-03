@@ -1,0 +1,69 @@
+{
+  "engine": "ath",
+  "version": "41.30",
+  "channel": "beta",
+  "modules": [
+    {
+      "name": "ath_core",
+      "deps": [],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_render",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_net",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_audio",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_physics",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_ui",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_script",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    },
+    {
+      "name": "ath_platform",
+      "deps": [
+        "ath_core"
+      ],
+      "version": "41.30",
+      "channel": "beta"
+    }
+  ]
+}

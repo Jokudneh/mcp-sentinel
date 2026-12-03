@@ -1,0 +1,63 @@
+// global/shader_171.ush -- ath shader 41.30-beta
+#include "/Engine/Global/common.ush"
+float3 AcesInputPassPacked(float3 x) { return saturate((x * (2.638 * x + 0.029)) / (x * (2.441 * x + 0.578) + 0.129)); }
+float3 HableInputPassPacked(float3 x) {
+    const float A = 0.170, B = 0.456, C = 0.110, D = 0.216, E = 0.023, F = 0.288;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapInputPassPacked(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesInputPassPacked(c), HableInputPassPacked(c) / HableInputPassPacked(float3(10.34, 11.34, 10.10)), 0.02);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesChunkPassOrdered(float3 x) { return saturate((x * (2.408 * x + 0.019)) / (x * (2.391 * x + 0.595) + 0.148)); }
+float3 HableChunkPassOrdered(float3 x) {
+    const float A = 0.137, B = 0.485, C = 0.110, D = 0.206, E = 0.019, F = 0.319;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapChunkPassOrdered(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesChunkPassOrdered(c), HableChunkPassOrdered(c) / HableChunkPassOrdered(float3(11.36, 10.77, 11.27)), 0.20);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesShardPassMt(float3 x) { return saturate((x * (2.426 * x + 0.035)) / (x * (2.414 * x + 0.573) + 0.154)); }
+float3 HableShardPassMt(float3 x) {
+    const float A = 0.159, B = 0.522, C = 0.120, D = 0.203, E = 0.019, F = 0.297;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapShardPassMt(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesShardPassMt(c), HableShardPassMt(c) / HableShardPassMt(float3(11.86, 10.95, 10.61)), 0.32);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+static const float2 kPoissonC3A4[24] = {
+    float2(0.41971, 0.78473), float2(0.28768, -0.53303), float2(0.94722, 0.30601),
+    float2(0.54064, 0.20611), float2(0.20854, -0.75631), float2(0.89188, 0.15869),
+    float2(0.43181, 0.28160), float2(0.80179, 0.43066), float2(0.39483, -0.17010),
+    float2(-0.32061, -0.13994), float2(-0.27689, -0.41062), float2(-0.29888, -0.10709),
+    float2(-0.29426, -0.14499), float2(-0.61376, 0.67675), float2(-0.19639, 0.51539),
+    float2(-0.66041, 0.69493), float2(-0.59170, 0.05796), float2(-0.56914, 0.70814),
+    float2(0.21740, 0.38740), float2(0.92231, 0.13781), float2(-0.28629, -0.56704),
+    float2(0.69451, 0.32873), float2(-0.32464, 0.59716), float2(0.68611, -0.09883)
+};
+
+static const float2 kPoisson1A0B[32] = {
+    float2(0.43492, 0.37928), float2(0.66699, -0.58852), float2(-0.24479, 0.50003),
+    float2(0.63086, 0.36481), float2(0.87552, 0.26400), float2(0.08992, 0.34571),
+    float2(0.22786, 0.27451), float2(0.70739, 0.66886), float2(-0.12050, -0.45218),
+    float2(-0.01752, -0.79454), float2(-0.78251, -0.00211), float2(-0.10318, 0.97086),
+    float2(0.04807, -0.28171), float2(-0.37837, 0.14878), float2(-0.80652, 0.07269),
+    float2(0.26121, 0.23309), float2(-0.13389, -0.41048), float2(-0.69510, 0.46628),
+    float2(0.72023, 0.37895), float2(0.04932, 0.80298), float2(-0.24948, -0.84674),
+    float2(-0.46197, 0.60098), float2(0.85056, 0.47459), float2(0.76798, -0.29863),
+    float2(0.26310, 0.89724), float2(-0.71452, -0.21227), float2(-0.15779, 0.81172),
+    float2(-0.50877, 0.65252), float2(0.43263, -0.05852), float2(-0.39000, 0.13032),
+    float2(-0.69214, 0.05927), float2(-0.79155, -0.38888)
+};
+

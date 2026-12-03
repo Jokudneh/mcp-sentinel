@@ -1,0 +1,15 @@
+{
+	"FileVersion": 3,
+	"Version": 12,
+	"VersionName": "41.30.0",
+	"FriendlyName": "Shader Cache",
+	"Description": "Persistent shader permutation cache with LRU eviction and a 768 MB disk budget.",
+	"Category": "Rendering",
+	"CreatedBy": "ath engine team",
+	"EnabledByDefault": true,
+	"bEnabledByDefault": true,
+	"CanContainContent": false,
+	"Modules": [
+		{ "Name": "ShaderCache", "Type": "Runtime", "LoadingPhase": "PostConfigInit", "PlatformAllowList": ["Win64"] }
+	]
+}

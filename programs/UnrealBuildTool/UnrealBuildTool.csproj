@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>AthBuildTool</RootNamespace>
+    <AssemblyName>UnrealBuildTool</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Source\Runtime\**\*.Build.cs" Link="Rules\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\Source\*.Target.cs" Link="Rules\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

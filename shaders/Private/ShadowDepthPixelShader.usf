@@ -1,0 +1,94 @@
+// Copyright (c) 2026 ath engine team
+#include "../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+
+cbuffer FShadowConstants : register(b6)
+{
+	float4x4 LightViewProj;
+	float DepthBias;
+	float SlopeBias;
+	float NormalBias;
+	float ShadowPad;
+};
+
+cbuffer FObjectConstants : register(b3)
+{
+	float4x4 LocalToWorld;
+	float4x4 NormalMatrix;
+};
+
+Texture2D<float4> BaseColorMap : register(t0);
+SamplerState MaterialSampler : register(s1);
+
+struct FShadowVSOutput
+{
+	float4 Position : SV_Position;
+	float2 Uv : TEXCOORD0;
+	float Depth : TEXCOORD1;
+};
+
+FShadowVSOutput ShadowDepthVS(float3 Position : POSITION, float3 Normal : NORMAL, float2 Uv : TEXCOORD0)
+{
+	FShadowVSOutput Out;
+	float4 World = mul(float4(Position, 1.0f), LocalToWorld);
+	// Normal offset moves the caster along its normal in world space, which removes acne on slanted receivers.
+	float3 N = normalize(mul(Normal, (float3x3)NormalMatrix));
+	World.xyz += N * NormalBias;
+	Out.Position = mul(World, LightViewProj);
+	Out.Uv = Uv;
+	Out.Depth = Out.Position.z / Out.Position.w;
+	return Out;
+}
+
+float ShadowDepthPS(FShadowVSOutput In) : SV_Depth
+{
+	float Alpha = BaseColorMap.Sample(MaterialSampler, In.Uv).a;
+	clip(Alpha - 0.33f);
+	// Slope-scaled bias from screen-space derivatives; clamped so grazing angles cannot push depth past 1.
+	float2 Ddx = float2(ddx(In.Depth), ddy(In.Depth));
+	float Slope = max(abs(Ddx.x), abs(Ddx.y));
+	return saturate(In.Depth + DepthBias + SlopeBias * Slope);
+}
+
+// Receiver-side normal offset in texels, applied before projection so the offset scales with cascade resolution.
+float3 ApplyReceiverBias(float3 WorldPos, float3 Normal, float TexelWorldSize)
+{
+	return WorldPos + Normal * (NormalBias + TexelWorldSize * 1.5f);
+}
+
+// Cascade selection by view depth; the last cascade is used for everything beyond the final split.
+uint SelectCascade(float ViewZ, float4 Splits)
+{
+	uint Index = 0;
+	Index += ViewZ > Splits.x ? 1u : 0u;
+	Index += ViewZ > Splits.y ? 1u : 0u;
+	Index += ViewZ > Splits.z ? 1u : 0u;
+	return Index;
+}
+
+// Percentage-closer filtering over a 3x3 kernel; the comparison sampler does the 2x2 bilinear hardware PCF.
+Texture2D<float> ShadowMap : register(t8);
+SamplerComparisonState ShadowSampler : register(s2);
+
+float SampleShadowPCF(float3 WorldPos, float Texel)
+{
+	float4 L = mul(float4(WorldPos, 1.0f), LightViewProj);
+	float3 Proj = L.xyz / L.w;
+	float2 Uv = float2(Proj.x * 0.5f + 0.5f, 0.5f - Proj.y * 0.5f);
+	if (any(Uv < 0.0f) || any(Uv > 1.0f) || Proj.z > 1.0f)
+	{
+		return 1.0f;
+	}
+	float Sum = 0.0f;
+	[unroll]
+	for (int y = -1; y <= 1; ++y)
+	{
+		[unroll]
+		for (int x = -1; x <= 1; ++x)
+		{
+			Sum += ShadowMap.SampleCmpLevelZero(ShadowSampler, Uv + float2(x, y) * Texel, Proj.z);
+		}
+	}
+	return Sum / 9.0f;
+}

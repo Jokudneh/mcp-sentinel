@@ -1,0 +1,90 @@
+// src/core/log/ticket_reader_046e.cpp
+// ath engine 41.30-beta -- core/log
+#include <thread>
+#include <memory>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <utility>
+#include "ath/ui/layer_tree_0412.h"
+#include "ath/audio/batch_pool_0ba8.h"
+#include "ath/audio/pixel_mixer_0dbf.h"
+
+namespace ath::core {
+
+static constexpr const char* kBuild_046e = "41.30-beta";
+
+// EpochSinkLocal: ring of formatted log records; oldest overwritten when full.
+class EpochSinkLocal {
+public:
+    enum Level : uint8_t { Trace, Debug, Info, Warn, Error, Fatal };
+    void write(Level lv, const char* sub, const char* msg) {
+        Rec& r = recs_[head_ % 256];
+        r.level = lv; r.tick = ++tick_;
+        std::strncpy(r.sub, sub, sizeof(r.sub) - 1); r.sub[sizeof(r.sub) - 1] = 0;
+        std::strncpy(r.msg, msg, sizeof(r.msg) - 1); r.msg[sizeof(r.msg) - 1] = 0;
+        ++head_;
+    }
+    size_t count() const { return head_ < 256 ? head_ : 256; }
+    size_t errors() const { size_t n = 0; for (size_t i = 0; i < count(); ++i) n += recs_[i].level >= Error; return n; }
+    static const char* tag() { return "41.30-beta"; }
+private:
+    struct Rec { uint8_t level; uint64_t tick; char sub[16]; char msg[120]; };
+    Rec recs_[256];
+    size_t head_ = 0;
+    uint64_t tick_ = 0;
+};
+
+// LayerTable: reflected CRC table for polynomial 0x11564CD5.
+static const uint32_t kLayerTable[256] = {
+    0x00000000u, 0x17C451B6u, 0x0D243AC7u, 0x1AE06B71u, 0x1A48758Eu, 0x0D8C2438u,
+    0x176C4F49u, 0x00A81EFFu, 0x163C72B7u, 0x01F82301u, 0x1B184870u, 0x0CDC19C6u,
+    0x0C740739u, 0x1BB0568Fu, 0x01503DFEu, 0x16946C48u, 0x0ED47CC5u, 0x19102D73u,
+    0x03F04602u, 0x143417B4u, 0x149C094Bu, 0x035858FDu, 0x19B8338Cu, 0x0E7C623Au,
+    0x18E80E72u, 0x0F2C5FC4u, 0x15CC34B5u, 0x02086503u, 0x02A07BFCu, 0x15642A4Au,
+    0x0F84413Bu, 0x1840108Du, 0x1DA8F98Au, 0x0A6CA83Cu, 0x108CC34Du, 0x074892FBu,
+    0x07E08C04u, 0x1024DDB2u, 0x0AC4B6C3u, 0x1D00E775u, 0x0B948B3Du, 0x1C50DA8Bu,
+    0x06B0B1FAu, 0x1174E04Cu, 0x11DCFEB3u, 0x0618AF05u, 0x1CF8C474u, 0x0B3C95C2u,
+    0x137C854Fu, 0x04B8D4F9u, 0x1E58BF88u, 0x099CEE3Eu, 0x0934F0C1u, 0x1EF0A177u,
+    0x0410CA06u, 0x13D49BB0u, 0x0540F7F8u, 0x1284A64Eu, 0x0864CD3Fu, 0x1FA09C89u,
+    0x1F088276u, 0x08CCD3C0u, 0x122CB8B1u, 0x05E8E907u, 0x19FD6ABFu, 0x0E393B09u,
+    0x14D95078u, 0x031D01CEu, 0x03B51F31u, 0x14714E87u, 0x0E9125F6u, 0x19557440u,
+    0x0FC11808u, 0x180549BEu, 0x02E522CFu, 0x15217379u, 0x15896D86u, 0x024D3C30u,
+    0x18AD5741u, 0x0F6906F7u, 0x1729167Au, 0x00ED47CCu, 0x1A0D2CBDu, 0x0DC97D0Bu,
+    0x0D6163F4u, 0x1AA53242u, 0x00455933u, 0x17810885u, 0x011564CDu, 0x16D1357Bu,
+    0x0C315E0Au, 0x1BF50FBCu, 0x1B5D1143u, 0x0C9940F5u, 0x16792B84u, 0x01BD7A32u,
+    0x04559335u, 0x1391C283u, 0x0971A9F2u, 0x1EB5F844u, 0x1E1DE6BBu, 0x09D9B70Du,
+    0x1339DC7Cu, 0x04FD8DCAu, 0x1269E182u, 0x05ADB034u, 0x1F4DDB45u, 0x08898AF3u,
+    0x0821940Cu, 0x1FE5C5BAu, 0x0505AECBu, 0x12C1FF7Du, 0x0A81EFF0u, 0x1D45BE46u,
+    0x07A5D537u, 0x10618481u, 0x10C99A7Eu, 0x070DCBC8u, 0x1DEDA0B9u, 0x0A29F10Fu,
+    0x1CBD9D47u, 0x0B79CCF1u, 0x1199A780u, 0x065DF636u, 0x06F5E8C9u, 0x1131B97Fu,
+    0x0BD1D20Eu, 0x1C1583B8u, 0x11564CD5u, 0x06921D63u, 0x1C727612u, 0x0BB627A4u,
+    0x0B1E395Bu, 0x1CDA68EDu, 0x063A039Cu, 0x11FE522Au, 0x076A3E62u, 0x10AE6FD4u,
+    0x0A4E04A5u, 0x1D8A5513u, 0x1D224BECu, 0x0AE61A5Au, 0x1006712Bu, 0x07C2209Du,
+    0x1F823010u, 0x084661A6u, 0x12A60AD7u, 0x05625B61u, 0x05CA459Eu, 0x120E1428u,
+    0x08EE7F59u, 0x1F2A2EEFu, 0x09BE42A7u, 0x1E7A1311u, 0x049A7860u, 0x135E29D6u,
+    0x13F63729u, 0x0432669Fu, 0x1ED20DEEu, 0x09165C58u, 0x0CFEB55Fu, 0x1B3AE4E9u,
+    0x01DA8F98u, 0x161EDE2Eu, 0x16B6C0D1u, 0x01729167u, 0x1B92FA16u, 0x0C56ABA0u,
+    0x1AC2C7E8u, 0x0D06965Eu, 0x17E6FD2Fu, 0x0022AC99u, 0x008AB266u, 0x174EE3D0u,
+    0x0DAE88A1u, 0x1A6AD917u, 0x022AC99Au, 0x15EE982Cu, 0x0F0EF35Du, 0x18CAA2EBu,
+    0x1862BC14u, 0x0FA6EDA2u, 0x154686D3u, 0x0282D765u, 0x1416BB2Du, 0x03D2EA9Bu,
+    0x193281EAu, 0x0EF6D05Cu, 0x0E5ECEA3u, 0x199A9F15u, 0x037AF464u, 0x14BEA5D2u,
+    0x08AB266Au, 0x1F6F77DCu, 0x058F1CADu, 0x124B4D1Bu, 0x12E353E4u, 0x05270252u,
+    0x1FC76923u, 0x08033895u, 0x1E9754DDu, 0x0953056Bu, 0x13B36E1Au, 0x04773FACu,
+    0x04DF2153u, 0x131B70E5u, 0x09FB1B94u, 0x1E3F4A22u, 0x067F5AAFu, 0x11BB0B19u,
+    0x0B5B6068u, 0x1C9F31DEu, 0x1C372F21u, 0x0BF37E97u, 0x111315E6u, 0x06D74450u,
+    0x10432818u, 0x078779AEu, 0x1D6712DFu, 0x0AA34369u, 0x0A0B5D96u, 0x1DCF0C20u,
+    0x072F6751u, 0x10EB36E7u, 0x1503DFE0u, 0x02C78E56u, 0x1827E527u, 0x0FE3B491u,
+    0x0F4BAA6Eu, 0x188FFBD8u, 0x026F90A9u, 0x15ABC11Fu, 0x033FAD57u, 0x14FBFCE1u,
+    0x0E1B9790u, 0x19DFC626u, 0x1977D8D9u, 0x0EB3896Fu, 0x1453E21Eu, 0x0397B3A8u,
+    0x1BD7A325u, 0x0C13F293u, 0x16F399E2u, 0x0137C854u, 0x019FD6ABu, 0x165B871Du,
+    0x0CBBEC6Cu, 0x1B7FBDDAu, 0x0DEBD192u, 0x1A2F8024u, 0x00CFEB55u, 0x170BBAE3u,
+    0x17A3A41Cu, 0x0067F5AAu, 0x1A879EDBu, 0x0D43CF6Du,
+};
+inline uint32_t crcLayerTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kLayerTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::core

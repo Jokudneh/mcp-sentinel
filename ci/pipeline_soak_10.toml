@@ -1,0 +1,11 @@
+# ci stage soak
+[pipeline]
+name = "soak_10"
+version = "41.30"
+channel = "beta"
+agents = 8
+timeout_min = 90
+
+[env]
+ATH_PRESET = "profile"
+ATH_TAG = "41.30-beta"

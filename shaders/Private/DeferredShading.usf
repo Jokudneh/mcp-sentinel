@@ -1,0 +1,93 @@
+// Copyright (c) 2026 ath engine team
+#include "../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+
+Texture2D<float4> GBufferA : register(t0);
+Texture2D<float4> GBufferB : register(t1);
+Texture2D<float4> GBufferC : register(t2);
+Texture2D<float> SceneDepth : register(t3);
+StructuredBuffer<FPointLight> Lights : register(t4);
+StructuredBuffer<uint> TileLightCounts : register(t5);
+StructuredBuffer<uint> TileLightIndices : register(t6);
+Texture2D<float4> LumenIndirect : register(t7);
+SamplerState PointClamp : register(s0);
+RWTexture2D<float4> SceneColor : register(u0);
+
+cbuffer FLightingConstants : register(b1)
+{
+	float3 SunDirection;
+	float SunIntensity;
+	float3 SunColor;
+	float AmbientIntensity;
+	float3 SkyColor;
+	float IndirectBoost;
+};
+
+groupshared uint SharedLightCount;
+groupshared uint SharedLightList[MAX_LIGHTS_PER_TILE];
+
+FGBufferData DecodeGBuffer(uint2 Pixel, float Depth)
+{
+	float4 A = GBufferA.Load(int3(Pixel, 0));
+	float4 B = GBufferB.Load(int3(Pixel, 0));
+	float4 C = GBufferC.Load(int3(Pixel, 0));
+	FGBufferData G;
+	G.Albedo = A.rgb;
+	G.Metallic = A.a;
+	G.Normal = OctDecode(B.xy);
+	G.Roughness = max(C.r, 0.045f);
+	G.Depth = Depth;
+	return G;
+}
+
+[numthreads(TILE_SIZE, TILE_SIZE, 1)]
+void DeferredLightingCS(uint3 GroupId : SV_GroupID, uint3 ThreadId : SV_DispatchThreadID, uint GroupIndex : SV_GroupIndex)
+{
+	uint TilesX = ((uint)ScreenSize.x + TILE_SIZE - 1) / TILE_SIZE;
+	uint TileIndex = GroupId.y * TilesX + GroupId.x;
+	if (GroupIndex == 0)
+	{
+		SharedLightCount = min(TileLightCounts[TileIndex], (uint)MAX_LIGHTS_PER_TILE);
+	}
+	GroupMemoryBarrierWithGroupSync();
+	for (uint i = GroupIndex; i < SharedLightCount; i += TILE_SIZE * TILE_SIZE)
+	{
+		SharedLightList[i] = TileLightIndices[TileIndex * MAX_LIGHTS_PER_TILE + i];
+	}
+	GroupMemoryBarrierWithGroupSync();
+
+	if (ThreadId.x >= (uint)ScreenSize.x || ThreadId.y >= (uint)ScreenSize.y)
+	{
+		return;
+	}
+	float Depth = SceneDepth.Load(int3(ThreadId.xy, 0));
+	if (Depth >= 1.0f)
+	{
+		SceneColor[ThreadId.xy] = float4(SkyColor, 1.0f);
+		return;
+	}
+	float2 Uv = (float2(ThreadId.xy) + 0.5f) * InvScreenSize;
+	float3 WorldPos = ReconstructWorld(Uv, Depth);
+	float3 V = normalize(CameraPos.xyz - WorldPos);
+	FGBufferData G = DecodeGBuffer(ThreadId.xy, Depth);
+
+	float3 Color = 0;
+	// Directional sun with a wrap term so the terminator does not clip to black on rough surfaces.
+	float3 Ls = -normalize(SunDirection);
+	float NoLs = saturate(dot(G.Normal, Ls));
+	float3 H = normalize(V + Ls);
+	float3 F0 = lerp(0.04f.xxx, G.Albedo, G.Metallic);
+	float3 SunSpec = DistributionGGX(saturate(dot(G.Normal, H)), G.Roughness) * VisibilitySmith(max(dot(G.Normal, V), EPSILON), NoLs, G.Roughness) * FresnelSchlick(saturate(dot(V, H)), F0);
+	Color += ((1.0f - G.Metallic) * G.Albedo * INV_PI + SunSpec) * SunColor * SunIntensity * NoLs;
+
+	for (uint l = 0; l < SharedLightCount; ++l)
+	{
+		Color += EvaluatePointLight(Lights[SharedLightList[l]], G, WorldPos, V);
+	}
+
+	float4 Indirect = LumenIndirect.SampleLevel(PointClamp, Uv, 0);
+	Color += Indirect.rgb * G.Albedo * IndirectBoost;
+	Color += SkyColor * AmbientIntensity * G.Albedo * (0.5f + 0.5f * G.Normal.y);
+	SceneColor[ThreadId.xy] = float4(Color, 1.0f);
+}

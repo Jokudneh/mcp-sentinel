@@ -1,0 +1,7 @@
+{
+  "lib": "libdeflate",
+  "engine": "41.30-beta",
+  "level": 8,
+  "window_log": 26,
+  "threads": 2
+}

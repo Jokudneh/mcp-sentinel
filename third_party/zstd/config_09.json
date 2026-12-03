@@ -1,0 +1,7 @@
+{
+  "lib": "zstd",
+  "engine": "41.30-beta",
+  "level": 16,
+  "window_log": 25,
+  "threads": 7
+}

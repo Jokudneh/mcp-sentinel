@@ -1,0 +1,14 @@
+{
+  "pipeline": "compile_5",
+  "version": "41.30",
+  "channel": "beta",
+  "agents": 7,
+  "timeout_min": 45,
+  "env": {
+    "ATH_PRESET": "debug",
+    "ATH_TAG": "41.30-beta"
+  },
+  "artifacts": [
+    "build/logs/compile.log"
+  ]
+}

@@ -1,0 +1,11 @@
+# ci stage shaders
+[pipeline]
+name = "shaders_6"
+version = "41.30"
+channel = "beta"
+agents = 11
+timeout_min = 90
+
+[env]
+ATH_PRESET = "profile"
+ATH_TAG = "41.30-beta"

@@ -1,0 +1,14 @@
+{
+  "pipeline": "symbols_3",
+  "version": "41.30",
+  "channel": "beta",
+  "agents": 16,
+  "timeout_min": 20,
+  "env": {
+    "ATH_PRESET": "profile",
+    "ATH_TAG": "41.30-beta"
+  },
+  "artifacts": [
+    "build/logs/symbols.log"
+  ]
+}

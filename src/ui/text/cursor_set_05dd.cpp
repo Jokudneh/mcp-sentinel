@@ -1,0 +1,91 @@
+// src/ui/text/cursor_set_05dd.cpp
+// ath engine 41.30-beta -- ui/text
+#include <cmath>
+#include <condition_variable>
+#include <thread>
+#include <algorithm>
+#include <memory>
+#include <cstddef>
+#include <array>
+#include <cstdlib>
+#include <cstdint>
+#include <new>
+
+namespace ath::ui {
+
+static constexpr const char* kBuild_05dd = "41.30-beta";
+
+// SocketSinkStable: ring of formatted log records; oldest overwritten when full.
+class SocketSinkStable {
+public:
+    enum Level : uint8_t { Trace, Debug, Info, Warn, Error, Fatal };
+    void write(Level lv, const char* sub, const char* msg) {
+        Rec& r = recs_[head_ % 256];
+        r.level = lv; r.tick = ++tick_;
+        std::strncpy(r.sub, sub, sizeof(r.sub) - 1); r.sub[sizeof(r.sub) - 1] = 0;
+        std::strncpy(r.msg, msg, sizeof(r.msg) - 1); r.msg[sizeof(r.msg) - 1] = 0;
+        ++head_;
+    }
+    size_t count() const { return head_ < 256 ? head_ : 256; }
+    size_t errors() const { size_t n = 0; for (size_t i = 0; i < count(); ++i) n += recs_[i].level >= Error; return n; }
+    static const char* tag() { return "41.30-beta"; }
+private:
+    struct Rec { uint8_t level; uint64_t tick; char sub[24]; char msg[248]; };
+    Rec recs_[256];
+    size_t head_ = 0;
+    uint64_t tick_ = 0;
+};
+
+// CellTable: reflected CRC table for polynomial 0xF5EA8823.
+static const uint32_t kCellTable[256] = {
+    0x00000000u, 0xE6350E95u, 0x27BF0D6Du, 0xC18A03F8u, 0x4F7E1ADAu, 0xA94B144Fu,
+    0x68C117B7u, 0x8EF41922u, 0x9EFC35B4u, 0x78C93B21u, 0xB94338D9u, 0x5F76364Cu,
+    0xD1822F6Eu, 0x37B721FBu, 0xF63D2203u, 0x10082C96u, 0xD62D7B2Fu, 0x301875BAu,
+    0xF1927642u, 0x17A778D7u, 0x995361F5u, 0x7F666F60u, 0xBEEC6C98u, 0x58D9620Du,
+    0x48D14E9Bu, 0xAEE4400Eu, 0x6F6E43F6u, 0x895B4D63u, 0x07AF5441u, 0xE19A5AD4u,
+    0x2010592Cu, 0xC62557B9u, 0x478FE619u, 0xA1BAE88Cu, 0x6030EB74u, 0x8605E5E1u,
+    0x08F1FCC3u, 0xEEC4F256u, 0x2F4EF1AEu, 0xC97BFF3Bu, 0xD973D3ADu, 0x3F46DD38u,
+    0xFECCDEC0u, 0x18F9D055u, 0x960DC977u, 0x7038C7E2u, 0xB1B2C41Au, 0x5787CA8Fu,
+    0x91A29D36u, 0x779793A3u, 0xB61D905Bu, 0x50289ECEu, 0xDEDC87ECu, 0x38E98979u,
+    0xF9638A81u, 0x1F568414u, 0x0F5EA882u, 0xE96BA617u, 0x28E1A5EFu, 0xCED4AB7Au,
+    0x4020B258u, 0xA615BCCDu, 0x679FBF35u, 0x81AAB1A0u, 0x8F1FCC32u, 0x692AC2A7u,
+    0xA8A0C15Fu, 0x4E95CFCAu, 0xC061D6E8u, 0x2654D87Du, 0xE7DEDB85u, 0x01EBD510u,
+    0x11E3F986u, 0xF7D6F713u, 0x365CF4EBu, 0xD069FA7Eu, 0x5E9DE35Cu, 0xB8A8EDC9u,
+    0x7922EE31u, 0x9F17E0A4u, 0x5932B71Du, 0xBF07B988u, 0x7E8DBA70u, 0x98B8B4E5u,
+    0x164CADC7u, 0xF079A352u, 0x31F3A0AAu, 0xD7C6AE3Fu, 0xC7CE82A9u, 0x21FB8C3Cu,
+    0xE0718FC4u, 0x06448151u, 0x88B09873u, 0x6E8596E6u, 0xAF0F951Eu, 0x493A9B8Bu,
+    0xC8902A2Bu, 0x2EA524BEu, 0xEF2F2746u, 0x091A29D3u, 0x87EE30F1u, 0x61DB3E64u,
+    0xA0513D9Cu, 0x46643309u, 0x566C1F9Fu, 0xB059110Au, 0x71D312F2u, 0x97E61C67u,
+    0x19120545u, 0xFF270BD0u, 0x3EAD0828u, 0xD89806BDu, 0x1EBD5104u, 0xF8885F91u,
+    0x39025C69u, 0xDF3752FCu, 0x51C34BDEu, 0xB7F6454Bu, 0x767C46B3u, 0x90494826u,
+    0x804164B0u, 0x66746A25u, 0xA7FE69DDu, 0x41CB6748u, 0xCF3F7E6Au, 0x290A70FFu,
+    0xE8807307u, 0x0EB57D92u, 0xF5EA8823u, 0x13DF86B6u, 0xD255854Eu, 0x34608BDBu,
+    0xBA9492F9u, 0x5CA19C6Cu, 0x9D2B9F94u, 0x7B1E9101u, 0x6B16BD97u, 0x8D23B302u,
+    0x4CA9B0FAu, 0xAA9CBE6Fu, 0x2468A74Du, 0xC25DA9D8u, 0x03D7AA20u, 0xE5E2A4B5u,
+    0x23C7F30Cu, 0xC5F2FD99u, 0x0478FE61u, 0xE24DF0F4u, 0x6CB9E9D6u, 0x8A8CE743u,
+    0x4B06E4BBu, 0xAD33EA2Eu, 0xBD3BC6B8u, 0x5B0EC82Du, 0x9A84CBD5u, 0x7CB1C540u,
+    0xF245DC62u, 0x1470D2F7u, 0xD5FAD10Fu, 0x33CFDF9Au, 0xB2656E3Au, 0x545060AFu,
+    0x95DA6357u, 0x73EF6DC2u, 0xFD1B74E0u, 0x1B2E7A75u, 0xDAA4798Du, 0x3C917718u,
+    0x2C995B8Eu, 0xCAAC551Bu, 0x0B2656E3u, 0xED135876u, 0x63E74154u, 0x85D24FC1u,
+    0x44584C39u, 0xA26D42ACu, 0x64481515u, 0x827D1B80u, 0x43F71878u, 0xA5C216EDu,
+    0x2B360FCFu, 0xCD03015Au, 0x0C8902A2u, 0xEABC0C37u, 0xFAB420A1u, 0x1C812E34u,
+    0xDD0B2DCCu, 0x3B3E2359u, 0xB5CA3A7Bu, 0x53FF34EEu, 0x92753716u, 0x74403983u,
+    0x7AF54411u, 0x9CC04A84u, 0x5D4A497Cu, 0xBB7F47E9u, 0x358B5ECBu, 0xD3BE505Eu,
+    0x123453A6u, 0xF4015D33u, 0xE40971A5u, 0x023C7F30u, 0xC3B67CC8u, 0x2583725Du,
+    0xAB776B7Fu, 0x4D4265EAu, 0x8CC86612u, 0x6AFD6887u, 0xACD83F3Eu, 0x4AED31ABu,
+    0x8B673253u, 0x6D523CC6u, 0xE3A625E4u, 0x05932B71u, 0xC4192889u, 0x222C261Cu,
+    0x32240A8Au, 0xD411041Fu, 0x159B07E7u, 0xF3AE0972u, 0x7D5A1050u, 0x9B6F1EC5u,
+    0x5AE51D3Du, 0xBCD013A8u, 0x3D7AA208u, 0xDB4FAC9Du, 0x1AC5AF65u, 0xFCF0A1F0u,
+    0x7204B8D2u, 0x9431B647u, 0x55BBB5BFu, 0xB38EBB2Au, 0xA38697BCu, 0x45B39929u,
+    0x84399AD1u, 0x620C9444u, 0xECF88D66u, 0x0ACD83F3u, 0xCB47800Bu, 0x2D728E9Eu,
+    0xEB57D927u, 0x0D62D7B2u, 0xCCE8D44Au, 0x2ADDDADFu, 0xA429C3FDu, 0x421CCD68u,
+    0x8396CE90u, 0x65A3C005u, 0x75ABEC93u, 0x939EE206u, 0x5214E1FEu, 0xB421EF6Bu,
+    0x3AD5F649u, 0xDCE0F8DCu, 0x1D6AFB24u, 0xFB5FF5B1u,
+};
+inline uint32_t crcCellTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kCellTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::ui

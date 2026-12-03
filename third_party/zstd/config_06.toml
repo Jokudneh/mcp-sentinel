@@ -1,0 +1,5 @@
+[zstd]
+engine = "41.30-beta"
+level = 3
+strategy = "lazy"
+checksum = false

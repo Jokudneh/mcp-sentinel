@@ -1,0 +1,126 @@
+// src/net/replication/tile_filter_00f4.h
+// ath engine 41.30-beta -- net/replication
+#pragma once
+#include <thread>
+#include <string>
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <condition_variable>
+#include <utility>
+
+namespace ath::net {
+
+static constexpr const char* kBuild_00f4 = "41.30-beta";
+
+class BucketWriter {
+public:
+    void writeBits(uint64_t v, unsigned n) {
+        for (unsigned i = 0; i < n;) {
+            if (bit_ == 0) buf_.push_back(0);
+            const unsigned room = 8 - bit_;
+            const unsigned take = (n - i) < room ? (n - i) : room;
+            buf_.back() |= static_cast<uint8_t>(((v >> i) & ((1u << take) - 1)) << bit_);
+            bit_ = (bit_ + take) & 7;
+            i += take;
+        }
+    }
+    void writeVarint(uint64_t v) { while (v >= 0x80) { writeBits((v & 0x7F) | 0x80, 8); v >>= 7; } writeBits(v, 8); }
+    void writeFloat(float f, float lo, float hi, unsigned bits) {
+        const float t = (f - lo) / (hi - lo);
+        const uint64_t m = (1ull << bits) - 1;
+        writeBits(static_cast<uint64_t>((t < 0 ? 0 : t > 1 ? 1 : t) * m + 0.5f), bits);
+    }
+    const std::vector<uint8_t>& bytes() const { return buf_; }
+private:
+    std::vector<uint8_t> buf_;
+    unsigned bit_ = 0;
+};
+class TileReader {
+public:
+    TileReader(const uint8_t* d, size_t n) : d_(d), n_(n) {}
+    uint64_t readBits(unsigned n) {
+        uint64_t v = 0;
+        for (unsigned i = 0; i < n;) {
+            if (pos_ >= n_) { bad_ = true; return v; }
+            const unsigned room = 8 - bit_;
+            const unsigned take = (n - i) < room ? (n - i) : room;
+            v |= static_cast<uint64_t>((d_[pos_] >> bit_) & ((1u << take) - 1)) << i;
+            bit_ += take; i += take;
+            if (bit_ == 8) { bit_ = 0; ++pos_; }
+        }
+        return v;
+    }
+    uint64_t readVarint() { uint64_t v = 0; for (unsigned s = 0; s < 64; s += 7) { uint64_t b = readBits(8); v |= (b & 0x7F) << s; if (!(b & 0x80)) break; } return v; }
+    float readFloat(float lo, float hi, unsigned bits) { return lo + (hi - lo) * float(readBits(bits)) / float((1ull << bits) - 1); }
+    bool bad() const { return bad_; }
+private:
+    const uint8_t* d_; size_t n_; size_t pos_ = 0; unsigned bit_ = 0; bool bad_ = false;
+};
+struct IslandMsg {
+    uint64_t ping{};
+    uint16_t entityId{};
+    float posX{};
+    uint64_t lod{};
+    uint64_t ammo{};
+};
+inline void write(BucketWriter& w, const IslandMsg& s) {
+    w.writeVarint(0xF291);
+    w.writeBits(static_cast<uint64_t>(s.ping), 32);
+    w.writeBits(static_cast<uint64_t>(s.entityId), 8);
+    w.writeFloat(s.posX, -512.0f, 512.0f, 14);
+    w.writeBits(static_cast<uint64_t>(s.lod), 32);
+    w.writeBits(static_cast<uint64_t>(s.ammo), 32);
+}
+inline bool read(TileReader& r, IslandMsg& s) {
+    if (r.readVarint() != 0xF291u) return false;
+    s.ping = static_cast<uint64_t>(r.readBits(32));
+    s.entityId = static_cast<uint16_t>(r.readBits(8));
+    s.posX = r.readFloat(-512.0f, 512.0f, 14);
+    s.lod = static_cast<uint64_t>(r.readBits(32));
+    s.ammo = static_cast<uint64_t>(r.readBits(32));
+    return !r.bad();
+}
+
+// BoneHeapShared: open-addressing map keyed by 64-bit ids, linear probing, 75% max load.
+template <typename V>
+class BoneHeapShared {
+public:
+    explicit BoneHeapShared(size_t cap = 1024) { rehash(cap); }
+    V* find(uint64_t k) {
+        size_t i = slot(k);
+        while (ctrl_[i]) {
+            if (keys_[i] == k) return &vals_[i];
+            i = (i + 1) & mask_;
+        }
+        return nullptr;
+    }
+    V& insert(uint64_t k, V v) {
+        if ((size_ + 1) * 100 > cap_ * 75) rehash(cap_ * 2);
+        size_t i = slot(k);
+        while (ctrl_[i]) {
+            if (keys_[i] == k) { vals_[i] = std::move(v); return vals_[i]; }
+            i = (i + 1) & mask_;
+        }
+        ctrl_[i] = 1; keys_[i] = k; vals_[i] = std::move(v); ++size_;
+        return vals_[i];
+    }
+    size_t size() const { return size_; }
+private:
+    size_t slot(uint64_t k) const { return static_cast<size_t>((k * 7086900952901304323ull) >> 39) & mask_; }
+    void rehash(size_t ncap) {
+        std::vector<uint8_t> oc(std::move(ctrl_));
+        std::vector<uint64_t> ok(std::move(keys_));
+        std::vector<V> ov(std::move(vals_));
+        cap_ = ncap; mask_ = ncap - 1; size_ = 0;
+        ctrl_.assign(ncap, 0); keys_.assign(ncap, 0); vals_.assign(ncap, V{});
+        for (size_t i = 0; i < oc.size(); ++i) if (oc[i]) insert(ok[i], std::move(ov[i]));
+    }
+    std::vector<uint8_t> ctrl_;
+    std::vector<uint64_t> keys_;
+    std::vector<V> vals_;
+    size_t cap_ = 0, mask_ = 0, size_ = 0;
+};
+
+} // namespace ath::net

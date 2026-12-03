@@ -1,0 +1,7 @@
+{
+  "lib": "spirv-tools",
+  "engine": "41.30-beta",
+  "level": 6,
+  "window_log": 24,
+  "threads": 7
+}

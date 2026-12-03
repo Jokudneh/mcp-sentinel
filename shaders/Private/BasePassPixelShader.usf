@@ -1,0 +1,99 @@
+// Copyright (c) 2026 ath engine team
+#include "../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+
+cbuffer FMaterialConstants : register(b2)
+{
+	float4 BaseColorTint;
+	float Roughness;
+	float Metallic;
+	float NormalStrength;
+	float AlphaCutoff;
+	uint MaterialFlags;
+	uint3 MaterialPad;
+};
+
+Texture2D<float4> BaseColorMap : register(t0);
+Texture2D<float2> NormalMap : register(t1);
+Texture2D<float4> OrmMap : register(t2);
+SamplerState MaterialSampler : register(s1);
+
+#define MATERIAL_FLAG_ALPHA_TEST 0x1
+#define MATERIAL_FLAG_TWO_SIDED 0x2
+
+struct FBasePassInput
+{
+	float4 Position : SV_Position;
+	float3 WorldPos : TEXCOORD0;
+	float3 Normal : TEXCOORD1;
+	float4 Tangent : TEXCOORD2;
+	float2 Uv : TEXCOORD3;
+	bool bFrontFace : SV_IsFrontFace;
+};
+
+struct FBasePassOutput
+{
+	float4 GBufferA : SV_Target0;
+	float4 GBufferB : SV_Target1;
+	float4 GBufferC : SV_Target2;
+};
+
+float3 PerturbNormal(float3 N, float4 T, float2 Sampled)
+{
+	float2 Xy = (Sampled * 2.0f - 1.0f) * NormalStrength;
+	float Z = sqrt(saturate(1.0f - dot(Xy, Xy)));
+	float3 B = cross(N, T.xyz) * T.w;
+	return normalize(T.xyz * Xy.x + B * Xy.y + N * Z);
+}
+
+FBasePassOutput BasePassPS(FBasePassInput In)
+{
+	float4 Base = BaseColorMap.Sample(MaterialSampler, In.Uv) * BaseColorTint;
+	if ((MaterialFlags & MATERIAL_FLAG_ALPHA_TEST) != 0)
+	{
+		// Alpha-tested edges are dithered per pixel so that mip-mapped coverage does not shrink with distance.
+		float Dither = Hash12(In.Position.xy + FrameIndex * 0.618f);
+		clip(Base.a - lerp(AlphaCutoff, AlphaCutoff + 0.2f, Dither));
+	}
+	float3 N = normalize(In.Normal);
+	if ((MaterialFlags & MATERIAL_FLAG_TWO_SIDED) != 0 && !In.bFrontFace)
+	{
+		N = -N;
+	}
+	N = PerturbNormal(N, In.Tangent, NormalMap.Sample(MaterialSampler, In.Uv));
+
+	float4 Orm = OrmMap.Sample(MaterialSampler, In.Uv);
+	FBasePassOutput Out;
+	Out.GBufferA = float4(Base.rgb, saturate(Orm.b * Metallic));
+	Out.GBufferB = float4(OctEncode(N), 0.0f, 1.0f);
+	Out.GBufferC = float4(saturate(Orm.g * Roughness), Orm.r, 0.0f, 1.0f);
+	return Out;
+}
+
+struct FBasePassVSOutput
+{
+	float4 Position : SV_Position;
+	float3 WorldPos : TEXCOORD0;
+	float3 Normal : TEXCOORD1;
+	float4 Tangent : TEXCOORD2;
+	float2 Uv : TEXCOORD3;
+};
+
+cbuffer FObjectConstants : register(b3)
+{
+	float4x4 LocalToWorld;
+	float4x4 NormalMatrix;
+};
+
+FBasePassVSOutput BasePassVS(float3 Position : POSITION, float3 Normal : NORMAL, float4 Tangent : TANGENT, float2 Uv : TEXCOORD0)
+{
+	FBasePassVSOutput Out;
+	float4 World = mul(float4(Position, 1.0f), LocalToWorld);
+	Out.WorldPos = World.xyz;
+	Out.Position = mul(World, ViewProj);
+	Out.Normal = normalize(mul(Normal, (float3x3)NormalMatrix));
+	Out.Tangent = float4(normalize(mul(Tangent.xyz, (float3x3)LocalToWorld)), Tangent.w);
+	Out.Uv = Uv;
+	return Out;
+}

@@ -1,0 +1,11 @@
+# ci stage unit
+[pipeline]
+name = "unit_16"
+version = "41.30"
+channel = "beta"
+agents = 14
+timeout_min = 45
+
+[env]
+ATH_PRESET = "debug"
+ATH_TAG = "41.30-beta"

@@ -1,0 +1,14 @@
+{
+  "pipeline": "soak_1",
+  "version": "41.30",
+  "channel": "beta",
+  "agents": 12,
+  "timeout_min": 240,
+  "env": {
+    "ATH_PRESET": "debug",
+    "ATH_TAG": "41.30-beta"
+  },
+  "artifacts": [
+    "build/logs/soak.log"
+  ]
+}

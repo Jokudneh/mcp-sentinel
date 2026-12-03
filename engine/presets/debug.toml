@@ -1,0 +1,16 @@
+# preset debug -- ath 41.30-beta
+[build]
+version = "41.30"
+channel = "beta"
+opt_level = 0
+lto = false
+asserts = true
+
+[runtime]
+worker_threads = 4
+frame_arena_kb = 6144
+tick_rate = 60
+
+[net]
+snapshot_rate = 30
+interp_delay_ms = 100

@@ -1,0 +1,115 @@
+// Copyright (c) 2026 ath engine team
+#include "../../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+#include "../../Shared/Random.ush"
+
+Texture2D<float4> SurfaceCacheRadiance : register(t0);
+Texture2D<float> SceneDepth : register(t1);
+Texture2D<float4> GBufferNormal : register(t2);
+StructuredBuffer<float4> CardBounds : register(t3);
+SamplerState LinearClamp : register(s0);
+RWTexture2D<float4> IndirectOut : register(u0);
+
+cbuffer FLumenConstants : register(b4)
+{
+	uint RaysPerPixel;
+	uint MaxSteps;
+	float MaxTraceDistance;
+	float StepGrowth;
+	float SurfaceCacheTexelSize;
+	uint CardCount;
+	uint2 LumenPad;
+};
+
+// Coarse screen-space march against the depth buffer; misses fall through to the surface cache lookup.
+bool TraceScreen(float3 Origin, float3 Dir, out float3 HitWorld)
+{
+	float StepSize = MaxTraceDistance / (float)MaxSteps;
+	float3 P = Origin;
+	[loop]
+	for (uint i = 0; i < MaxSteps; ++i)
+	{
+		P += Dir * StepSize;
+		float4 Clip = mul(float4(P, 1.0f), ViewProj);
+		if (Clip.w <= 0.0f)
+		{
+			break;
+		}
+		float2 Ndc = Clip.xy / Clip.w;
+		float2 Uv = float2(Ndc.x * 0.5f + 0.5f, 0.5f - Ndc.y * 0.5f);
+		if (any(Uv < 0.0f) || any(Uv > 1.0f))
+		{
+			break;
+		}
+		float SceneZ = LinearizeDepth(SceneDepth.SampleLevel(LinearClamp, Uv, 0));
+		float RayZ = Clip.w;
+		if (RayZ > SceneZ && RayZ - SceneZ < StepSize * 2.0f)
+		{
+			HitWorld = P;
+			return true;
+		}
+		StepSize *= StepGrowth;
+	}
+	HitWorld = P;
+	return false;
+}
+
+float3 SampleSurfaceCache(float3 WorldPos, float3 Normal)
+{
+	float3 Best = 0;
+	float BestWeight = 0.0f;
+	for (uint c = 0; c < CardCount; ++c)
+	{
+		float4 Card = CardBounds[c];
+		float Dist = distance(WorldPos, Card.xyz);
+		float Weight = saturate(1.0f - Dist / max(Card.w, 1.0f));
+		if (Weight > BestWeight)
+		{
+			float2 CardUv = frac(WorldPos.xz / max(Card.w, 1.0f) * 0.5f + 0.5f);
+			Best = SurfaceCacheRadiance.SampleLevel(LinearClamp, CardUv, 0).rgb;
+			BestWeight = Weight;
+		}
+	}
+	return Best * BestWeight;
+}
+
+[numthreads(8, 8, 1)]
+void LumenTraceCS(uint3 ThreadId : SV_DispatchThreadID)
+{
+	if (ThreadId.x >= (uint)ScreenSize.x || ThreadId.y >= (uint)ScreenSize.y)
+	{
+		return;
+	}
+	float Depth = SceneDepth.Load(int3(ThreadId.xy, 0));
+	if (Depth >= 1.0f)
+	{
+		IndirectOut[ThreadId.xy] = 0;
+		return;
+	}
+	float2 Uv = (float2(ThreadId.xy) + 0.5f) * InvScreenSize;
+	float3 WorldPos = ReconstructWorld(Uv, Depth);
+	float3 Normal = OctDecode(GBufferNormal.Load(int3(ThreadId.xy, 0)).xy);
+
+	float3 Accum = 0;
+	for (uint r = 0; r < RaysPerPixel; ++r)
+	{
+		float2 U = Random2D(ThreadId.xy, FrameIndex * RaysPerPixel + r);
+		float3 Dir = ToWorld(CosineSampleHemisphere(U), Normal);
+		float3 Hit;
+		if (TraceScreen(WorldPos + Normal * 2.0f, Dir, Hit))
+		{
+			float4 Clip = mul(float4(Hit, 1.0f), ViewProj);
+			float2 HitUv = float2(Clip.x / Clip.w * 0.5f + 0.5f, 0.5f - Clip.y / Clip.w * 0.5f);
+			Accum += SurfaceCacheRadiance.SampleLevel(LinearClamp, HitUv, 0).rgb;
+		}
+		else
+		{
+			Accum += SampleSurfaceCache(Hit, Normal);
+		}
+	}
+	// Wave-level mean of the ray results keeps neighbouring pixels coherent and cuts the temporal noise.
+	float3 Mean = Accum / (float)RaysPerPixel;
+	float3 WaveMean = WaveActiveSum(Mean) / (float)WaveActiveCountBits(true);
+	IndirectOut[ThreadId.xy] = float4(lerp(Mean, WaveMean, 0.25f), 1.0f);
+}

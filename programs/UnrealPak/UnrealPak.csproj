@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>UnrealPak.Native</AssemblyName>
+  </PropertyGroup>
+  <!-- UnrealPak is a native tool; this project only drives its CMake build so that dotnet-based CI can build it. -->
+  <Target Name="BuildNativePak" BeforeTargets="CoreCompile">
+    <Exec Command="cmake -S &quot;$(MSBuildThisFileDirectory)..\..\..\..&quot; -B &quot;$(MSBuildThisFileDirectory)obj\cmake&quot; -DATH_RELEASE_CHANNEL=beta" />
+    <Exec Command="cmake --build &quot;$(MSBuildThisFileDirectory)obj\cmake&quot; --target UnrealPak --config $(Configuration) -j 32" />
+  </Target>
+</Project>

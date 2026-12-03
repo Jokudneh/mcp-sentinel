@@ -1,0 +1,11 @@
+# ci stage netsim
+[pipeline]
+name = "netsim_2"
+version = "41.30"
+channel = "beta"
+agents = 9
+timeout_min = 45
+
+[env]
+ATH_PRESET = "profile"
+ATH_TAG = "41.30-beta"

@@ -1,0 +1,88 @@
+// include/ath/render/voice_store_0327.h
+// ath engine 41.30-beta -- render/render
+#pragma once
+#include <functional>
+#include <array>
+#include <utility>
+#include <cstdlib>
+#include <new>
+#include "ath/net/handle_grid_029b.h"
+
+namespace ath::render {
+
+static constexpr const char* kBuild_0327 = "41.30-beta";
+
+// TicketTableEx: reflected CRC table for polynomial 0x75A8E523.
+static const uint32_t kTicketTableEx[256] = {
+    0x00000000u, 0x7D7A858Bu, 0x11A4C151u, 0x6CDE44DAu, 0x234982A2u, 0x5E330729u,
+    0x32ED43F3u, 0x4F97C678u, 0x46930544u, 0x3BE980CFu, 0x5737C415u, 0x2A4D419Eu,
+    0x65DA87E6u, 0x18A0026Du, 0x747E46B7u, 0x0904C33Cu, 0x6677C0CFu, 0x1B0D4544u,
+    0x77D3019Eu, 0x0AA98415u, 0x453E426Du, 0x3844C7E6u, 0x549A833Cu, 0x29E006B7u,
+    0x20E4C58Bu, 0x5D9E4000u, 0x314004DAu, 0x4C3A8151u, 0x03AD4729u, 0x7ED7C2A2u,
+    0x12098678u, 0x6F7303F3u, 0x27BE4BD9u, 0x5AC4CE52u, 0x361A8A88u, 0x4B600F03u,
+    0x04F7C97Bu, 0x798D4CF0u, 0x1553082Au, 0x68298DA1u, 0x612D4E9Du, 0x1C57CB16u,
+    0x70898FCCu, 0x0DF30A47u, 0x4264CC3Fu, 0x3F1E49B4u, 0x53C00D6Eu, 0x2EBA88E5u,
+    0x41C98B16u, 0x3CB30E9Du, 0x506D4A47u, 0x2D17CFCCu, 0x628009B4u, 0x1FFA8C3Fu,
+    0x7324C8E5u, 0x0E5E4D6Eu, 0x075A8E52u, 0x7A200BD9u, 0x16FE4F03u, 0x6B84CA88u,
+    0x24130CF0u, 0x5969897Bu, 0x35B7CDA1u, 0x48CD482Au, 0x4F7C97B2u, 0x32061239u,
+    0x5ED856E3u, 0x23A2D368u, 0x6C351510u, 0x114F909Bu, 0x7D91D441u, 0x00EB51CAu,
+    0x09EF92F6u, 0x7495177Du, 0x184B53A7u, 0x6531D62Cu, 0x2AA61054u, 0x57DC95DFu,
+    0x3B02D105u, 0x4678548Eu, 0x290B577Du, 0x5471D2F6u, 0x38AF962Cu, 0x45D513A7u,
+    0x0A42D5DFu, 0x77385054u, 0x1BE6148Eu, 0x669C9105u, 0x6F985239u, 0x12E2D7B2u,
+    0x7E3C9368u, 0x034616E3u, 0x4CD1D09Bu, 0x31AB5510u, 0x5D7511CAu, 0x200F9441u,
+    0x68C2DC6Bu, 0x15B859E0u, 0x79661D3Au, 0x041C98B1u, 0x4B8B5EC9u, 0x36F1DB42u,
+    0x5A2F9F98u, 0x27551A13u, 0x2E51D92Fu, 0x532B5CA4u, 0x3FF5187Eu, 0x428F9DF5u,
+    0x0D185B8Du, 0x7062DE06u, 0x1CBC9ADCu, 0x61C61F57u, 0x0EB51CA4u, 0x73CF992Fu,
+    0x1F11DDF5u, 0x626B587Eu, 0x2DFC9E06u, 0x50861B8Du, 0x3C585F57u, 0x4122DADCu,
+    0x482619E0u, 0x355C9C6Bu, 0x5982D8B1u, 0x24F85D3Au, 0x6B6F9B42u, 0x16151EC9u,
+    0x7ACB5A13u, 0x07B1DF98u, 0x75A8E523u, 0x08D260A8u, 0x640C2472u, 0x1976A1F9u,
+    0x56E16781u, 0x2B9BE20Au, 0x4745A6D0u, 0x3A3F235Bu, 0x333BE067u, 0x4E4165ECu,
+    0x229F2136u, 0x5FE5A4BDu, 0x107262C5u, 0x6D08E74Eu, 0x01D6A394u, 0x7CAC261Fu,
+    0x13DF25ECu, 0x6EA5A067u, 0x027BE4BDu, 0x7F016136u, 0x3096A74Eu, 0x4DEC22C5u,
+    0x2132661Fu, 0x5C48E394u, 0x554C20A8u, 0x2836A523u, 0x44E8E1F9u, 0x39926472u,
+    0x7605A20Au, 0x0B7F2781u, 0x67A1635Bu, 0x1ADBE6D0u, 0x5216AEFAu, 0x2F6C2B71u,
+    0x43B26FABu, 0x3EC8EA20u, 0x715F2C58u, 0x0C25A9D3u, 0x60FBED09u, 0x1D816882u,
+    0x1485ABBEu, 0x69FF2E35u, 0x05216AEFu, 0x785BEF64u, 0x37CC291Cu, 0x4AB6AC97u,
+    0x2668E84Du, 0x5B126DC6u, 0x34616E35u, 0x491BEBBEu, 0x25C5AF64u, 0x58BF2AEFu,
+    0x1728EC97u, 0x6A52691Cu, 0x068C2DC6u, 0x7BF6A84Du, 0x72F26B71u, 0x0F88EEFAu,
+    0x6356AA20u, 0x1E2C2FABu, 0x51BBE9D3u, 0x2CC16C58u, 0x401F2882u, 0x3D65AD09u,
+    0x3AD47291u, 0x47AEF71Au, 0x2B70B3C0u, 0x560A364Bu, 0x199DF033u, 0x64E775B8u,
+    0x08393162u, 0x7543B4E9u, 0x7C4777D5u, 0x013DF25Eu, 0x6DE3B684u, 0x1099330Fu,
+    0x5F0EF577u, 0x227470FCu, 0x4EAA3426u, 0x33D0B1ADu, 0x5CA3B25Eu, 0x21D937D5u,
+    0x4D07730Fu, 0x307DF684u, 0x7FEA30FCu, 0x0290B577u, 0x6E4EF1ADu, 0x13347426u,
+    0x1A30B71Au, 0x674A3291u, 0x0B94764Bu, 0x76EEF3C0u, 0x397935B8u, 0x4403B033u,
+    0x28DDF4E9u, 0x55A77162u, 0x1D6A3948u, 0x6010BCC3u, 0x0CCEF819u, 0x71B47D92u,
+    0x3E23BBEAu, 0x43593E61u, 0x2F877ABBu, 0x52FDFF30u, 0x5BF93C0Cu, 0x2683B987u,
+    0x4A5DFD5Du, 0x372778D6u, 0x78B0BEAEu, 0x05CA3B25u, 0x69147FFFu, 0x146EFA74u,
+    0x7B1DF987u, 0x06677C0Cu, 0x6AB938D6u, 0x17C3BD5Du, 0x58547B25u, 0x252EFEAEu,
+    0x49F0BA74u, 0x348A3FFFu, 0x3D8EFCC3u, 0x40F47948u, 0x2C2A3D92u, 0x5150B819u,
+    0x1EC77E61u, 0x63BDFBEAu, 0x0F63BF30u, 0x72193ABBu,
+};
+inline uint32_t crcTicketTableEx(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kTicketTableEx[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// EntrySinkEx: ring of formatted log records; oldest overwritten when full.
+class EntrySinkEx {
+public:
+    enum Level : uint8_t { Trace, Debug, Info, Warn, Error, Fatal };
+    void write(Level lv, const char* sub, const char* msg) {
+        Rec& r = recs_[head_ % 512];
+        r.level = lv; r.tick = ++tick_;
+        std::strncpy(r.sub, sub, sizeof(r.sub) - 1); r.sub[sizeof(r.sub) - 1] = 0;
+        std::strncpy(r.msg, msg, sizeof(r.msg) - 1); r.msg[sizeof(r.msg) - 1] = 0;
+        ++head_;
+    }
+    size_t count() const { return head_ < 512 ? head_ : 512; }
+    size_t errors() const { size_t n = 0; for (size_t i = 0; i < count(); ++i) n += recs_[i].level >= Error; return n; }
+    static const char* tag() { return "41.30-beta"; }
+private:
+    struct Rec { uint8_t level; uint64_t tick; char sub[24]; char msg[248]; };
+    Rec recs_[512];
+    size_t head_ = 0;
+    uint64_t tick_ = 0;
+};
+
+} // namespace ath::render

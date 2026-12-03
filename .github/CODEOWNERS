@@ -1,0 +1,26 @@
+# first matching owner wins; one owner group per path group
+/Engine/Source/Runtime/Core/            @ath/core-team
+/Engine/Source/Runtime/CoreUObject/     @ath/core-team
+/Engine/Source/Runtime/InputCore/       @ath/gameplay-team
+/Engine/Source/Runtime/Engine/          @ath/gameplay-team
+/Engine/Source/Runtime/Renderer/        @ath/render-team
+/Engine/Source/Runtime/RHI/             @ath/render-team
+/Engine/Source/Runtime/D3D12RHI/        @ath/render-team
+/Engine/Shaders/                        @ath/render-team
+/Engine/Source/Runtime/PhysicsCore/     @ath/physics-team
+/Engine/Source/Runtime/Chaos/           @ath/physics-team
+/Engine/Source/Runtime/AudioMixer/      @ath/audio-team
+/Engine/Source/Runtime/NetCore/         @ath/net-team
+/Engine/Source/Runtime/Online/          @ath/net-team
+/Engine/Source/Runtime/Slate/           @ath/ui-team
+/Engine/Source/Runtime/UMG/             @ath/ui-team
+/Engine/Source/Runtime/AssetRegistry/   @ath/pipeline-team
+/Engine/Source/Runtime/PakFile/         @ath/pipeline-team
+/Engine/Source/Editor/                  @ath/tools-team
+/Engine/Source/Programs/                @ath/build-team
+/Engine/Source/ThirdParty/              @ath/build-team
+/Engine/Plugins/                        @ath/tools-team
+/Engine/Config/                         @ath/build-team
+/Docs/                                  @ath/tools-team
+/Tests/                                 @ath/core-team
+/.github/                               @ath/build-team

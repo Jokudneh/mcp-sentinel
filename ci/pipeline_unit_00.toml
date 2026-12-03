@@ -1,0 +1,11 @@
+# ci stage unit
+[pipeline]
+name = "unit_0"
+version = "41.30"
+channel = "beta"
+agents = 3
+timeout_min = 90
+
+[env]
+ATH_PRESET = "profile"
+ATH_TAG = "41.30-beta"

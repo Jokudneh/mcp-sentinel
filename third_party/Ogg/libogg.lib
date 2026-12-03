@@ -1,0 +1,21 @@
+; libogg 1.3.5 import library, generated placeholder
+LIBRARY ogg
+EXPORTS
+	ogg_stream_init
+	ogg_stream_clear
+	ogg_stream_reset
+	ogg_stream_pagein
+	ogg_stream_packetout
+	ogg_stream_packetpeek
+	ogg_sync_init
+	ogg_sync_clear
+	ogg_sync_buffer
+	ogg_sync_wrote
+	ogg_sync_pageout
+	ogg_sync_reset
+	ogg_page_serialno
+	ogg_page_pageno
+	ogg_page_granulepos
+	ogg_page_eos
+	ogg_page_bos
+	ogg_page_checksum_set

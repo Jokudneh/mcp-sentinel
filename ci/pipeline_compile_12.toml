@@ -1,0 +1,11 @@
+# ci stage compile
+[pipeline]
+name = "compile_12"
+version = "41.30"
+channel = "beta"
+agents = 5
+timeout_min = 90
+
+[env]
+ATH_PRESET = "debug"
+ATH_TAG = "41.30-beta"

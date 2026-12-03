@@ -1,0 +1,5 @@
+[libdeflate]
+engine = "41.30-beta"
+level = 2
+strategy = "lazy"
+checksum = false

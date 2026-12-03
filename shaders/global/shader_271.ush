@@ -1,0 +1,87 @@
+// global/shader_271.ush -- ath shader 41.30-beta
+#include "/Engine/Global/common.ush"
+float3 AcesVoicePassShared(float3 x) { return saturate((x * (2.563 * x + 0.033)) / (x * (2.447 * x + 0.643) + 0.128)); }
+float3 HableVoicePassShared(float3 x) {
+    const float A = 0.131, B = 0.490, C = 0.088, D = 0.187, E = 0.026, F = 0.293;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapVoicePassShared(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesVoicePassShared(c), HableVoicePassShared(c) / HableVoicePassShared(float3(11.13, 11.56, 11.47)), 0.03);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+static const float2 kPoisson03FF[64] = {
+    float2(-0.11321, 0.79322), float2(-0.86544, -0.30727), float2(-0.15215, -0.74184),
+    float2(-0.28347, 0.53430), float2(-0.36647, -0.43612), float2(-0.09466, -0.69087),
+    float2(-0.15699, 0.65271), float2(-0.88657, -0.01606), float2(-0.52813, 0.48655),
+    float2(0.21369, 0.29687), float2(0.22398, -0.38411), float2(-0.01059, -0.69997),
+    float2(-0.31381, -0.15161), float2(0.30673, 0.63829), float2(-0.30683, 0.34723),
+    float2(0.53578, 0.78274), float2(-0.17645, 0.01567), float2(-0.13207, -0.53073),
+    float2(0.20517, -0.22024), float2(0.52914, 0.53109), float2(-0.54467, 0.82608),
+    float2(-0.73651, 0.34264), float2(-0.75169, 0.64193), float2(0.59967, 0.18699),
+    float2(-0.87617, 0.38818), float2(-0.07705, 0.02284), float2(-0.59131, 0.21208),
+    float2(0.06510, 0.13893), float2(-0.67878, 0.36241), float2(-0.59459, 0.51968),
+    float2(-0.96799, 0.06643), float2(0.13341, 0.47701), float2(0.47795, -0.17829),
+    float2(0.46048, 0.24931), float2(-0.06145, 0.90215), float2(-0.42758, 0.83884),
+    float2(0.42333, 0.63172), float2(-0.43588, -0.74930), float2(0.35758, -0.63183),
+    float2(0.64907, -0.73392), float2(0.02544, -0.09090), float2(-0.36470, -0.84159),
+    float2(0.66501, -0.27370), float2(0.03485, 0.51751), float2(0.11199, 0.21882),
+    float2(-0.41776, -0.60958), float2(0.08716, -0.75822), float2(-0.09288, -0.23898),
+    float2(-0.10581, 0.21618), float2(-0.63978, 0.54699), float2(-0.12918, -0.72018),
+    float2(0.38060, -0.29543), float2(0.27566, -0.02101), float2(0.76328, -0.06450),
+    float2(-0.74526, 0.18608), float2(-0.38142, -0.91421), float2(0.39744, 0.09001),
+    float2(0.60207, 0.36897), float2(0.52628, -0.35203), float2(0.17245, -0.91176),
+    float2(-0.75332, -0.58914), float2(-0.62807, 0.49218), float2(0.44744, 0.00865),
+    float2(-0.49434, -0.46907)
+};
+
+float3 AcesTicketPassLite(float3 x) { return saturate((x * (2.547 * x + 0.038)) / (x * (2.324 * x + 0.551) + 0.136)); }
+float3 HableTicketPassLite(float3 x) {
+    const float A = 0.122, B = 0.476, C = 0.110, D = 0.202, E = 0.010, F = 0.301;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapTicketPassLite(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesTicketPassLite(c), HableTicketPassLite(c) / HableTicketPassLite(float3(10.65, 10.96, 11.26)), 0.49);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesSlotPass(float3 x) { return saturate((x * (2.341 * x + 0.046)) / (x * (2.324 * x + 0.572) + 0.133)); }
+float3 HableSlotPass(float3 x) {
+    const float A = 0.145, B = 0.516, C = 0.117, D = 0.191, E = 0.014, F = 0.288;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapSlotPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesSlotPass(c), HableSlotPass(c) / HableSlotPass(float3(11.23, 10.60, 11.45)), 0.34);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesPixelPassSparse(float3 x) { return saturate((x * (2.551 * x + 0.018)) / (x * (2.464 * x + 0.578) + 0.136)); }
+float3 HablePixelPassSparse(float3 x) {
+    const float A = 0.166, B = 0.544, C = 0.114, D = 0.203, E = 0.015, F = 0.305;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapPixelPassSparse(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesPixelPassSparse(c), HablePixelPassSparse(c) / HablePixelPassSparse(float3(10.71, 10.06, 10.80)), 0.14);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesGlyphPass(float3 x) { return saturate((x * (2.536 * x + 0.024)) / (x * (2.324 * x + 0.621) + 0.120)); }
+float3 HableGlyphPass(float3 x) {
+    const float A = 0.143, B = 0.521, C = 0.089, D = 0.191, E = 0.023, F = 0.291;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapGlyphPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesGlyphPass(c), HableGlyphPass(c) / HableGlyphPass(float3(10.09, 10.85, 11.31)), 0.49);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+

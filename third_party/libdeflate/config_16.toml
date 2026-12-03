@@ -1,0 +1,5 @@
+[libdeflate]
+engine = "41.30-beta"
+level = 9
+strategy = "btopt"
+checksum = true

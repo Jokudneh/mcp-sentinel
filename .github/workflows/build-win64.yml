@@ -1,0 +1,56 @@
+name: build-win64
+on:
+  push:
+    branches: [main, release/41.30]
+  pull_request:
+    paths: ["Engine/**", "Engine.uproject", "CMakeLists.txt"]
+
+concurrency:
+  group: build-win64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: [self-hosted, win64, ue5]
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Development, Shipping]
+    env:
+      ATH_CHANNEL: beta
+      ATH_VERSION: "41.30"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+      - name: GenerateProjectFiles
+        shell: cmd
+        run: GenerateProjectFiles.bat
+      - name: Build
+        shell: cmd
+        run: >
+          Engine\Build\BatchFiles\Build.bat AthGame Win64 ${{ matrix.config }}
+          -project="%GITHUB_WORKSPACE%\Engine.uproject" -j 32 -NoHotReload
+      - name: Cook
+        shell: cmd
+        run: >
+          Engine\Binaries\Win64\AthEditor-Cmd.exe "%GITHUB_WORKSPACE%\Engine.uproject"
+          -run=Cook -targetplatform=Windows -iterate -unversioned -compressed
+      - name: Package
+        shell: cmd
+        run: >
+          Engine\Build\BatchFiles\RunUAT.bat BuildCookRun -project="%GITHUB_WORKSPACE%\Engine.uproject"
+          -platform=Win64 -clientconfig=Shipping -skipbuild -skipcook -stage -pak -package
+          -archive -archivedirectory="%GITHUB_WORKSPACE%\out\package"
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ath-win64-${{ matrix.config }}-${{ github.sha }}
+          path: |
+            out/package/**/*.pak
+            out/package/**/AthGame.exe
+            Engine/Saved/Logs/*.log
+          retention-days: 14
+          if-no-files-found: error

@@ -1,0 +1,30 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Category": "",
+	"Description": "ath engine reference workspace, build 41.30 beta",
+	"Modules": [
+		{ "Name": "Core", "Type": "Runtime", "LoadingPhase": "EarliestPossible" },
+		{ "Name": "CoreUObject", "Type": "Runtime", "LoadingPhase": "EarliestPossible" },
+		{ "Name": "InputCore", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
+		{ "Name": "Engine", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "RHI", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
+		{ "Name": "D3D12RHI", "Type": "Runtime", "LoadingPhase": "PostConfigInit", "PlatformAllowList": ["Win64"] },
+		{ "Name": "Renderer", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
+		{ "Name": "PhysicsCore", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "Chaos", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "AudioMixer", "Type": "Runtime", "LoadingPhase": "PostEngineInit" },
+		{ "Name": "NetCore", "Type": "Runtime", "LoadingPhase": "PreDefault" },
+		{ "Name": "Online", "Type": "Runtime", "LoadingPhase": "PostEngineInit" },
+		{ "Name": "Slate", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
+		{ "Name": "UMG", "Type": "Runtime", "LoadingPhase": "PostEngineInit" },
+		{ "Name": "AssetRegistry", "Type": "Runtime", "LoadingPhase": "PreDefault" },
+		{ "Name": "PakFile", "Type": "Runtime", "LoadingPhase": "EarliestPossible" },
+		{ "Name": "UnrealEd", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
+	],
+	"Plugins": [
+		{ "Name": "ShaderCache", "Enabled": true, "TargetAllowList": ["Game", "Editor"] },
+		{ "Name": "OnlineSubsystemEOS", "Enabled": false }
+	],
+	"TargetPlatforms": ["Windows"]
+}

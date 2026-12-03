@@ -1,0 +1,97 @@
+// Copyright (c) 2026 ath engine team
+#ifndef ATH_RANDOM_USH
+#define ATH_RANDOM_USH
+
+// PCG hash family (Jarzynski and Olano). Cheap, stateless and good enough for per-pixel sampling.
+uint PCGHash(uint V)
+{
+	uint State = V * 747796405u + 2891336453u;
+	uint Word = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
+	return (Word >> 22u) ^ Word;
+}
+
+uint3 PCG3D(uint3 V)
+{
+	V = V * 1664525u + 1013904223u;
+	V.x += V.y * V.z;
+	V.y += V.z * V.x;
+	V.z += V.x * V.y;
+	V ^= V >> 16u;
+	V.x += V.y * V.z;
+	V.y += V.z * V.x;
+	V.z += V.x * V.y;
+	return V;
+}
+
+float UintToUnit(uint V)
+{
+	return float(V >> 8u) * (1.0f / 16777216.0f);
+}
+
+float Random1D(uint Seed)
+{
+	return UintToUnit(PCGHash(Seed));
+}
+
+float2 Random2D(uint2 Pixel, uint Frame)
+{
+	uint3 H = PCG3D(uint3(Pixel, Frame));
+	return float2(UintToUnit(H.x), UintToUnit(H.y));
+}
+
+// Radical inverse in base 2 by bit reversal; paired with i / N this gives the Hammersley point set.
+float RadicalInverseVdC(uint Bits)
+{
+	Bits = (Bits << 16u) | (Bits >> 16u);
+	Bits = ((Bits & 0x55555555u) << 1u) | ((Bits & 0xAAAAAAAAu) >> 1u);
+	Bits = ((Bits & 0x33333333u) << 2u) | ((Bits & 0xCCCCCCCCu) >> 2u);
+	Bits = ((Bits & 0x0F0F0F0Fu) << 4u) | ((Bits & 0xF0F0F0F0u) >> 4u);
+	Bits = ((Bits & 0x00FF00FFu) << 8u) | ((Bits & 0xFF00FF00u) >> 8u);
+	return float(Bits) * 2.3283064365386963e-10f;
+}
+
+float2 Hammersley(uint Index, uint Count)
+{
+	return float2(float(Index) / float(Count), RadicalInverseVdC(Index));
+}
+
+// Interleaved gradient noise (Jimenez); stable across frames when Frame is constant.
+float InterleavedGradientNoise(float2 Pixel, uint Frame)
+{
+	Pixel += 5.588238f * float(Frame & 63u);
+	return frac(52.9829189f * frac(dot(Pixel, float2(0.06711056f, 0.00583715f))));
+}
+
+float3 CosineSampleHemisphere(float2 U)
+{
+	float R = sqrt(U.x);
+	float Phi = 6.28318530718f * U.y;
+	return float3(R * cos(Phi), R * sin(Phi), sqrt(max(0.0f, 1.0f - U.x)));
+}
+
+float3 UniformSampleSphere(float2 U)
+{
+	float Z = 1.0f - 2.0f * U.x;
+	float R = sqrt(max(0.0f, 1.0f - Z * Z));
+	float Phi = 6.28318530718f * U.y;
+	return float3(R * cos(Phi), R * sin(Phi), Z);
+}
+
+// Builds an orthonormal basis around N without branching on the dominant axis (Duff et al.).
+void BuildBasis(float3 N, out float3 T, out float3 B)
+{
+	float Sign = N.z >= 0.0f ? 1.0f : -1.0f;
+	float A = -1.0f / (Sign + N.z);
+	float C = N.x * N.y * A;
+	T = float3(1.0f + Sign * N.x * N.x * A, Sign * C, -Sign * N.x);
+	B = float3(C, Sign + N.y * N.y * A, -N.y);
+}
+
+float3 ToWorld(float3 Local, float3 N)
+{
+	float3 T, B;
+	BuildBasis(N, T, B);
+	return T * Local.x + B * Local.y + N * Local.z;
+}
+
+#endif

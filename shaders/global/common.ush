@@ -1,0 +1,13 @@
+// common.ush -- shared bindings, ath 41.30-beta
+#ifndef ATH_COMMON_USH
+#define ATH_COMMON_USH
+#define ATH_ENGINE_VERSION_MAJOR 41
+#define ATH_ENGINE_VERSION_MINOR 30
+cbuffer View : register(b0) { float4x4 gProj; float4x4 gViewProj; float4x4 gPrevViewProj; float4 gScreen; uint gLightCount; uint gTilesX; float gRoughnessScale; float gExposure; };
+Texture2D gAlbedoTex : register(t0); Texture2D gMetal : register(t1); Texture2D gAO : register(t2);
+Texture2D gNoise : register(t3); Texture2D gLinearDepth : register(t4); Texture2D<float> gDepth : register(t5);
+SamplerState gSampler : register(s0); SamplerState gPointWrap : register(s1); SamplerState gPointClamp : register(s2);
+struct Light { float3 viewPos; float radius; float3 color; float intensity; };
+StructuredBuffer<Light> gLights : register(t6);
+RWStructuredBuffer<uint> gTileLights : register(u0); RWStructuredBuffer<uint> gTileCounts : register(u1);
+#endif

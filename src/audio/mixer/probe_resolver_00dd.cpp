@@ -1,0 +1,423 @@
+// src/audio/mixer/probe_resolver_00dd.cpp
+// ath engine 41.30-beta -- audio/mixer
+#include <utility>
+#include <array>
+#include <functional>
+#include <memory>
+#include <thread>
+
+namespace ath::audio {
+
+static constexpr const char* kBuild_00dd = "41.30-beta";
+
+// BucketTable: reflected CRC table for polynomial 0x3B1551FD.
+static const uint32_t kBucketTable[256] = {
+    0x00000000u, 0x3492D0E9u, 0x1F0F0229u, 0x2B9DD2C0u, 0x3E1E0452u, 0x0A8CD4BBu,
+    0x2111067Bu, 0x1583D692u, 0x0A16AB5Fu, 0x3E847BB6u, 0x1519A976u, 0x218B799Fu,
+    0x3408AF0Du, 0x009A7FE4u, 0x2B07AD24u, 0x1F957DCDu, 0x142D56BEu, 0x20BF8657u,
+    0x0B225497u, 0x3FB0847Eu, 0x2A3352ECu, 0x1EA18205u, 0x353C50C5u, 0x01AE802Cu,
+    0x1E3BFDE1u, 0x2AA92D08u, 0x0134FFC8u, 0x35A62F21u, 0x2025F9B3u, 0x14B7295Au,
+    0x3F2AFB9Au, 0x0BB82B73u, 0x285AAD7Cu, 0x1CC87D95u, 0x3755AF55u, 0x03C77FBCu,
+    0x1644A92Eu, 0x22D679C7u, 0x094BAB07u, 0x3DD97BEEu, 0x224C0623u, 0x16DED6CAu,
+    0x3D43040Au, 0x09D1D4E3u, 0x1C520271u, 0x28C0D298u, 0x035D0058u, 0x37CFD0B1u,
+    0x3C77FBC2u, 0x08E52B2Bu, 0x2378F9EBu, 0x17EA2902u, 0x0269FF90u, 0x36FB2F79u,
+    0x1D66FDB9u, 0x29F42D50u, 0x3661509Du, 0x02F38074u, 0x296E52B4u, 0x1DFC825Du,
+    0x087F54CFu, 0x3CED8426u, 0x177056E6u, 0x23E2860Fu, 0x269FF903u, 0x120D29EAu,
+    0x3990FB2Au, 0x0D022BC3u, 0x1881FD51u, 0x2C132DB8u, 0x078EFF78u, 0x331C2F91u,
+    0x2C89525Cu, 0x181B82B5u, 0x33865075u, 0x0714809Cu, 0x1297560Eu, 0x260586E7u,
+    0x0D985427u, 0x390A84CEu, 0x32B2AFBDu, 0x06207F54u, 0x2DBDAD94u, 0x192F7D7Du,
+    0x0CACABEFu, 0x383E7B06u, 0x13A3A9C6u, 0x2731792Fu, 0x38A404E2u, 0x0C36D40Bu,
+    0x27AB06CBu, 0x1339D622u, 0x06BA00B0u, 0x3228D059u, 0x19B50299u, 0x2D27D270u,
+    0x0EC5547Fu, 0x3A578496u, 0x11CA5656u, 0x255886BFu, 0x30DB502Du, 0x044980C4u,
+    0x2FD45204u, 0x1B4682EDu, 0x04D3FF20u, 0x30412FC9u, 0x1BDCFD09u, 0x2F4E2DE0u,
+    0x3ACDFB72u, 0x0E5F2B9Bu, 0x25C2F95Bu, 0x115029B2u, 0x1AE802C1u, 0x2E7AD228u,
+    0x05E700E8u, 0x3175D001u, 0x24F60693u, 0x1064D67Au, 0x3BF904BAu, 0x0F6BD453u,
+    0x10FEA99Eu, 0x246C7977u, 0x0FF1ABB7u, 0x3B637B5Eu, 0x2EE0ADCCu, 0x1A727D25u,
+    0x31EFAFE5u, 0x057D7F0Cu, 0x3B1551FDu, 0x0F878114u, 0x241A53D4u, 0x1088833Du,
+    0x050B55AFu, 0x31998546u, 0x1A045786u, 0x2E96876Fu, 0x3103FAA2u, 0x05912A4Bu,
+    0x2E0CF88Bu, 0x1A9E2862u, 0x0F1DFEF0u, 0x3B8F2E19u, 0x1012FCD9u, 0x24802C30u,
+    0x2F380743u, 0x1BAAD7AAu, 0x3037056Au, 0x04A5D583u, 0x11260311u, 0x25B4D3F8u,
+    0x0E290138u, 0x3ABBD1D1u, 0x252EAC1Cu, 0x11BC7CF5u, 0x3A21AE35u, 0x0EB37EDCu,
+    0x1B30A84Eu, 0x2FA278A7u, 0x043FAA67u, 0x30AD7A8Eu, 0x134FFC81u, 0x27DD2C68u,
+    0x0C40FEA8u, 0x38D22E41u, 0x2D51F8D3u, 0x19C3283Au, 0x325EFAFAu, 0x06CC2A13u,
+    0x195957DEu, 0x2DCB8737u, 0x065655F7u, 0x32C4851Eu, 0x2747538Cu, 0x13D58365u,
+    0x384851A5u, 0x0CDA814Cu, 0x0762AA3Fu, 0x33F07AD6u, 0x186DA816u, 0x2CFF78FFu,
+    0x397CAE6Du, 0x0DEE7E84u, 0x2673AC44u, 0x12E17CADu, 0x0D740160u, 0x39E6D189u,
+    0x127B0349u, 0x26E9D3A0u, 0x336A0532u, 0x07F8D5DBu, 0x2C65071Bu, 0x18F7D7F2u,
+    0x1D8AA8FEu, 0x29187817u, 0x0285AAD7u, 0x36177A3Eu, 0x2394ACACu, 0x17067C45u,
+    0x3C9BAE85u, 0x08097E6Cu, 0x179C03A1u, 0x230ED348u, 0x08930188u, 0x3C01D161u,
+    0x298207F3u, 0x1D10D71Au, 0x368D05DAu, 0x021FD533u, 0x09A7FE40u, 0x3D352EA9u,
+    0x16A8FC69u, 0x223A2C80u, 0x37B9FA12u, 0x032B2AFBu, 0x28B6F83Bu, 0x1C2428D2u,
+    0x03B1551Fu, 0x372385F6u, 0x1CBE5736u, 0x282C87DFu, 0x3DAF514Du, 0x093D81A4u,
+    0x22A05364u, 0x1632838Du, 0x35D00582u, 0x0142D56Bu, 0x2ADF07ABu, 0x1E4DD742u,
+    0x0BCE01D0u, 0x3F5CD139u, 0x14C103F9u, 0x2053D310u, 0x3FC6AEDDu, 0x0B547E34u,
+    0x20C9ACF4u, 0x145B7C1Du, 0x01D8AA8Fu, 0x354A7A66u, 0x1ED7A8A6u, 0x2A45784Fu,
+    0x21FD533Cu, 0x156F83D5u, 0x3EF25115u, 0x0A6081FCu, 0x1FE3576Eu, 0x2B718787u,
+    0x00EC5547u, 0x347E85AEu, 0x2BEBF863u, 0x1F79288Au, 0x34E4FA4Au, 0x00762AA3u,
+    0x15F5FC31u, 0x21672CD8u, 0x0AFAFE18u, 0x3E682EF1u,
+};
+inline uint32_t crcBucketTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kBucketTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// EpochTablePacked: reflected CRC table for polynomial 0x9CBF2D33.
+static const uint32_t kEpochTablePacked[256] = {
+    0x00000000u, 0x3E385ED7u, 0x7C70BDAEu, 0x4248E379u, 0xF8E17B5Cu, 0xC6D9258Bu,
+    0x8491C6F2u, 0xBAA99825u, 0xC8BCACDFu, 0xF684F208u, 0xB4CC1171u, 0x8AF44FA6u,
+    0x305DD783u, 0x0E658954u, 0x4C2D6A2Du, 0x721534FAu, 0xA80703D9u, 0x963F5D0Eu,
+    0xD477BE77u, 0xEA4FE0A0u, 0x50E67885u, 0x6EDE2652u, 0x2C96C52Bu, 0x12AE9BFCu,
+    0x60BBAF06u, 0x5E83F1D1u, 0x1CCB12A8u, 0x22F34C7Fu, 0x985AD45Au, 0xA6628A8Du,
+    0xE42A69F4u, 0xDA123723u, 0x69705DD5u, 0x57480302u, 0x1500E07Bu, 0x2B38BEACu,
+    0x91912689u, 0xAFA9785Eu, 0xEDE19B27u, 0xD3D9C5F0u, 0xA1CCF10Au, 0x9FF4AFDDu,
+    0xDDBC4CA4u, 0xE3841273u, 0x592D8A56u, 0x6715D481u, 0x255D37F8u, 0x1B65692Fu,
+    0xC1775E0Cu, 0xFF4F00DBu, 0xBD07E3A2u, 0x833FBD75u, 0x39962550u, 0x07AE7B87u,
+    0x45E698FEu, 0x7BDEC629u, 0x09CBF2D3u, 0x37F3AC04u, 0x75BB4F7Du, 0x4B8311AAu,
+    0xF12A898Fu, 0xCF12D758u, 0x8D5A3421u, 0xB3626AF6u, 0xD2E0BBAAu, 0xECD8E57Du,
+    0xAE900604u, 0x90A858D3u, 0x2A01C0F6u, 0x14399E21u, 0x56717D58u, 0x6849238Fu,
+    0x1A5C1775u, 0x246449A2u, 0x662CAADBu, 0x5814F40Cu, 0xE2BD6C29u, 0xDC8532FEu,
+    0x9ECDD187u, 0xA0F58F50u, 0x7AE7B873u, 0x44DFE6A4u, 0x069705DDu, 0x38AF5B0Au,
+    0x8206C32Fu, 0xBC3E9DF8u, 0xFE767E81u, 0xC04E2056u, 0xB25B14ACu, 0x8C634A7Bu,
+    0xCE2BA902u, 0xF013F7D5u, 0x4ABA6FF0u, 0x74823127u, 0x36CAD25Eu, 0x08F28C89u,
+    0xBB90E67Fu, 0x85A8B8A8u, 0xC7E05BD1u, 0xF9D80506u, 0x43719D23u, 0x7D49C3F4u,
+    0x3F01208Du, 0x01397E5Au, 0x732C4AA0u, 0x4D141477u, 0x0F5CF70Eu, 0x3164A9D9u,
+    0x8BCD31FCu, 0xB5F56F2Bu, 0xF7BD8C52u, 0xC985D285u, 0x1397E5A6u, 0x2DAFBB71u,
+    0x6FE75808u, 0x51DF06DFu, 0xEB769EFAu, 0xD54EC02Du, 0x97062354u, 0xA93E7D83u,
+    0xDB2B4979u, 0xE51317AEu, 0xA75BF4D7u, 0x9963AA00u, 0x23CA3225u, 0x1DF26CF2u,
+    0x5FBA8F8Bu, 0x6182D15Cu, 0x9CBF2D33u, 0xA28773E4u, 0xE0CF909Du, 0xDEF7CE4Au,
+    0x645E566Fu, 0x5A6608B8u, 0x182EEBC1u, 0x2616B516u, 0x540381ECu, 0x6A3BDF3Bu,
+    0x28733C42u, 0x164B6295u, 0xACE2FAB0u, 0x92DAA467u, 0xD092471Eu, 0xEEAA19C9u,
+    0x34B82EEAu, 0x0A80703Du, 0x48C89344u, 0x76F0CD93u, 0xCC5955B6u, 0xF2610B61u,
+    0xB029E818u, 0x8E11B6CFu, 0xFC048235u, 0xC23CDCE2u, 0x80743F9Bu, 0xBE4C614Cu,
+    0x04E5F969u, 0x3ADDA7BEu, 0x789544C7u, 0x46AD1A10u, 0xF5CF70E6u, 0xCBF72E31u,
+    0x89BFCD48u, 0xB787939Fu, 0x0D2E0BBAu, 0x3316556Du, 0x715EB614u, 0x4F66E8C3u,
+    0x3D73DC39u, 0x034B82EEu, 0x41036197u, 0x7F3B3F40u, 0xC592A765u, 0xFBAAF9B2u,
+    0xB9E21ACBu, 0x87DA441Cu, 0x5DC8733Fu, 0x63F02DE8u, 0x21B8CE91u, 0x1F809046u,
+    0xA5290863u, 0x9B1156B4u, 0xD959B5CDu, 0xE761EB1Au, 0x9574DFE0u, 0xAB4C8137u,
+    0xE904624Eu, 0xD73C3C99u, 0x6D95A4BCu, 0x53ADFA6Bu, 0x11E51912u, 0x2FDD47C5u,
+    0x4E5F9699u, 0x7067C84Eu, 0x322F2B37u, 0x0C1775E0u, 0xB6BEEDC5u, 0x8886B312u,
+    0xCACE506Bu, 0xF4F60EBCu, 0x86E33A46u, 0xB8DB6491u, 0xFA9387E8u, 0xC4ABD93Fu,
+    0x7E02411Au, 0x403A1FCDu, 0x0272FCB4u, 0x3C4AA263u, 0xE6589540u, 0xD860CB97u,
+    0x9A2828EEu, 0xA4107639u, 0x1EB9EE1Cu, 0x2081B0CBu, 0x62C953B2u, 0x5CF10D65u,
+    0x2EE4399Fu, 0x10DC6748u, 0x52948431u, 0x6CACDAE6u, 0xD60542C3u, 0xE83D1C14u,
+    0xAA75FF6Du, 0x944DA1BAu, 0x272FCB4Cu, 0x1917959Bu, 0x5B5F76E2u, 0x65672835u,
+    0xDFCEB010u, 0xE1F6EEC7u, 0xA3BE0DBEu, 0x9D865369u, 0xEF936793u, 0xD1AB3944u,
+    0x93E3DA3Du, 0xADDB84EAu, 0x17721CCFu, 0x294A4218u, 0x6B02A161u, 0x553AFFB6u,
+    0x8F28C895u, 0xB1109642u, 0xF358753Bu, 0xCD602BECu, 0x77C9B3C9u, 0x49F1ED1Eu,
+    0x0BB90E67u, 0x358150B0u, 0x4794644Au, 0x79AC3A9Du, 0x3BE4D9E4u, 0x05DC8733u,
+    0xBF751F16u, 0x814D41C1u, 0xC305A2B8u, 0xFD3DFC6Fu,
+};
+inline uint32_t crcEpochTablePacked(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kEpochTablePacked[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// RegionWindow: single-producer single-consumer queue, capacity fixed at compile time.
+template <typename T, uint32_t Capacity = 4096>
+class RegionWindow {
+    static_assert((Capacity & (Capacity - 1)) == 0, "capacity must be a power of two");
+public:
+    bool push(const T& v) noexcept {
+        const uint32_t h = head_.load(std::memory_order_relaxed);
+        if (h - tail_.load(std::memory_order_acquire) == Capacity) return false;
+        slots_[h & (Capacity - 1)] = v;
+        head_.store(h + 1, std::memory_order_release);
+        return true;
+    }
+    bool pop(T& out) noexcept {
+        const uint32_t t = tail_.load(std::memory_order_relaxed);
+        if (t == head_.load(std::memory_order_acquire)) return false;
+        out = slots_[t & (Capacity - 1)];
+        tail_.store(t + 1, std::memory_order_release);
+        return true;
+    }
+    uint32_t size() const noexcept { return head_.load(std::memory_order_acquire) - tail_.load(std::memory_order_acquire); }
+    template <typename F> uint32_t drain(F&& fn) { T v; uint32_t n = 0; while (pop(v)) { fn(v); ++n; } return n; }
+    bool peek(T& out) const noexcept { const uint32_t t = tail_.load(std::memory_order_acquire); if (t == head_.load(std::memory_order_acquire)) return false; out = slots_[t & (Capacity - 1)]; return true; }
+    bool full() const noexcept { return size() == Capacity; }
+private:
+    alignas(128) std::atomic<uint32_t> head_{0};
+    alignas(128) std::atomic<uint32_t> tail_{0};
+    T slots_[Capacity];
+};
+
+// PixelTree: single-producer single-consumer queue, capacity fixed at compile time.
+template <typename T, uint32_t Capacity = 512>
+class PixelTree {
+    static_assert((Capacity & (Capacity - 1)) == 0, "capacity must be a power of two");
+public:
+    bool push(const T& v) noexcept {
+        const uint32_t h = head_.load(std::memory_order_relaxed);
+        if (h - tail_.load(std::memory_order_acquire) == Capacity) return false;
+        slots_[h & (Capacity - 1)] = v;
+        head_.store(h + 1, std::memory_order_release);
+        return true;
+    }
+    bool pop(T& out) noexcept {
+        const uint32_t t = tail_.load(std::memory_order_relaxed);
+        if (t == head_.load(std::memory_order_acquire)) return false;
+        out = slots_[t & (Capacity - 1)];
+        tail_.store(t + 1, std::memory_order_release);
+        return true;
+    }
+    uint32_t size() const noexcept { return head_.load(std::memory_order_acquire) - tail_.load(std::memory_order_acquire); }
+    bool empty() const noexcept { return size() == 0; }
+    static constexpr uint32_t capacity() noexcept { return Capacity; }
+    template <typename F> uint32_t drain(F&& fn) { T v; uint32_t n = 0; while (pop(v)) { fn(v); ++n; } return n; }
+private:
+    alignas(64) std::atomic<uint32_t> head_{0};
+    alignas(64) std::atomic<uint32_t> tail_{0};
+    T slots_[Capacity];
+};
+
+// SlotTable: reflected CRC table for polynomial 0xD20E7305.
+static const uint32_t kSlotTable[256] = {
+    0x00000000u, 0xCC33EBD7u, 0x3C7B31A5u, 0xF048DA72u, 0x78F6634Au, 0xB4C5889Du,
+    0x448D52EFu, 0x88BEB938u, 0xF1ECC694u, 0x3DDF2D43u, 0xCD97F731u, 0x01A41CE6u,
+    0x891AA5DEu, 0x45294E09u, 0xB561947Bu, 0x79527FACu, 0x47C56B23u, 0x8BF680F4u,
+    0x7BBE5A86u, 0xB78DB151u, 0x3F330869u, 0xF300E3BEu, 0x034839CCu, 0xCF7BD21Bu,
+    0xB629ADB7u, 0x7A1A4660u, 0x8A529C12u, 0x466177C5u, 0xCEDFCEFDu, 0x02EC252Au,
+    0xF2A4FF58u, 0x3E97148Fu, 0x8F8AD646u, 0x43B93D91u, 0xB3F1E7E3u, 0x7FC20C34u,
+    0xF77CB50Cu, 0x3B4F5EDBu, 0xCB0784A9u, 0x07346F7Eu, 0x7E6610D2u, 0xB255FB05u,
+    0x421D2177u, 0x8E2ECAA0u, 0x06907398u, 0xCAA3984Fu, 0x3AEB423Du, 0xF6D8A9EAu,
+    0xC84FBD65u, 0x047C56B2u, 0xF4348CC0u, 0x38076717u, 0xB0B9DE2Fu, 0x7C8A35F8u,
+    0x8CC2EF8Au, 0x40F1045Du, 0x39A37BF1u, 0xF5909026u, 0x05D84A54u, 0xC9EBA183u,
+    0x415518BBu, 0x8D66F36Cu, 0x7D2E291Eu, 0xB11DC2C9u, 0xBB094A87u, 0x773AA150u,
+    0x87727B22u, 0x4B4190F5u, 0xC3FF29CDu, 0x0FCCC21Au, 0xFF841868u, 0x33B7F3BFu,
+    0x4AE58C13u, 0x86D667C4u, 0x769EBDB6u, 0xBAAD5661u, 0x3213EF59u, 0xFE20048Eu,
+    0x0E68DEFCu, 0xC25B352Bu, 0xFCCC21A4u, 0x30FFCA73u, 0xC0B71001u, 0x0C84FBD6u,
+    0x843A42EEu, 0x4809A939u, 0xB841734Bu, 0x7472989Cu, 0x0D20E730u, 0xC1130CE7u,
+    0x315BD695u, 0xFD683D42u, 0x75D6847Au, 0xB9E56FADu, 0x49ADB5DFu, 0x859E5E08u,
+    0x34839CC1u, 0xF8B07716u, 0x08F8AD64u, 0xC4CB46B3u, 0x4C75FF8Bu, 0x8046145Cu,
+    0x700ECE2Eu, 0xBC3D25F9u, 0xC56F5A55u, 0x095CB182u, 0xF9146BF0u, 0x35278027u,
+    0xBD99391Fu, 0x71AAD2C8u, 0x81E208BAu, 0x4DD1E36Du, 0x7346F7E2u, 0xBF751C35u,
+    0x4F3DC647u, 0x830E2D90u, 0x0BB094A8u, 0xC7837F7Fu, 0x37CBA50Du, 0xFBF84EDAu,
+    0x82AA3176u, 0x4E99DAA1u, 0xBED100D3u, 0x72E2EB04u, 0xFA5C523Cu, 0x366FB9EBu,
+    0xC6276399u, 0x0A14884Eu, 0xD20E7305u, 0x1E3D98D2u, 0xEE7542A0u, 0x2246A977u,
+    0xAAF8104Fu, 0x66CBFB98u, 0x968321EAu, 0x5AB0CA3Du, 0x23E2B591u, 0xEFD15E46u,
+    0x1F998434u, 0xD3AA6FE3u, 0x5B14D6DBu, 0x97273D0Cu, 0x676FE77Eu, 0xAB5C0CA9u,
+    0x95CB1826u, 0x59F8F3F1u, 0xA9B02983u, 0x6583C254u, 0xED3D7B6Cu, 0x210E90BBu,
+    0xD1464AC9u, 0x1D75A11Eu, 0x6427DEB2u, 0xA8143565u, 0x585CEF17u, 0x946F04C0u,
+    0x1CD1BDF8u, 0xD0E2562Fu, 0x20AA8C5Du, 0xEC99678Au, 0x5D84A543u, 0x91B74E94u,
+    0x61FF94E6u, 0xADCC7F31u, 0x2572C609u, 0xE9412DDEu, 0x1909F7ACu, 0xD53A1C7Bu,
+    0xAC6863D7u, 0x605B8800u, 0x90135272u, 0x5C20B9A5u, 0xD49E009Du, 0x18ADEB4Au,
+    0xE8E53138u, 0x24D6DAEFu, 0x1A41CE60u, 0xD67225B7u, 0x263AFFC5u, 0xEA091412u,
+    0x62B7AD2Au, 0xAE8446FDu, 0x5ECC9C8Fu, 0x92FF7758u, 0xEBAD08F4u, 0x279EE323u,
+    0xD7D63951u, 0x1BE5D286u, 0x935B6BBEu, 0x5F688069u, 0xAF205A1Bu, 0x6313B1CCu,
+    0x69073982u, 0xA534D255u, 0x557C0827u, 0x994FE3F0u, 0x11F15AC8u, 0xDDC2B11Fu,
+    0x2D8A6B6Du, 0xE1B980BAu, 0x98EBFF16u, 0x54D814C1u, 0xA490CEB3u, 0x68A32564u,
+    0xE01D9C5Cu, 0x2C2E778Bu, 0xDC66ADF9u, 0x1055462Eu, 0x2EC252A1u, 0xE2F1B976u,
+    0x12B96304u, 0xDE8A88D3u, 0x563431EBu, 0x9A07DA3Cu, 0x6A4F004Eu, 0xA67CEB99u,
+    0xDF2E9435u, 0x131D7FE2u, 0xE355A590u, 0x2F664E47u, 0xA7D8F77Fu, 0x6BEB1CA8u,
+    0x9BA3C6DAu, 0x57902D0Du, 0xE68DEFC4u, 0x2ABE0413u, 0xDAF6DE61u, 0x16C535B6u,
+    0x9E7B8C8Eu, 0x52486759u, 0xA200BD2Bu, 0x6E3356FCu, 0x17612950u, 0xDB52C287u,
+    0x2B1A18F5u, 0xE729F322u, 0x6F974A1Au, 0xA3A4A1CDu, 0x53EC7BBFu, 0x9FDF9068u,
+    0xA14884E7u, 0x6D7B6F30u, 0x9D33B542u, 0x51005E95u, 0xD9BEE7ADu, 0x158D0C7Au,
+    0xE5C5D608u, 0x29F63DDFu, 0x50A44273u, 0x9C97A9A4u, 0x6CDF73D6u, 0xA0EC9801u,
+    0x28522139u, 0xE461CAEEu, 0x1429109Cu, 0xD81AFB4Bu,
+};
+inline uint32_t crcSlotTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kSlotTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+inline uint32_t hashAnchorMix(const void* data, size_t n, uint32_t seed = 0x8970E852u) {
+    const uint8_t* p = static_cast<const uint8_t*>(data);
+    uint32_t h = seed;
+    while (n >= 4) {
+        uint32_t k; std::memcpy(&k, p, 4);
+        k *= 0xC989005Du; k = (k << 16) | (k >> 16); k *= 0x9AD3E2DBu;
+        h ^= k; h = (h << 13) | (h >> 19); h = h * 5 + 0x0BBC9165u;
+        p += 4; n -= 4;
+    }
+    uint32_t t = 0;
+    for (size_t i = 0; i < n; ++i) t |= static_cast<uint32_t>(p[i]) << (8 * i);
+    t *= 0xC989005Du; t = (t << 16) | (t >> 16); t *= 0x9AD3E2DBu;
+    h ^= t ^ static_cast<uint32_t>(n);
+    h ^= h >> 16; h *= 0x85EBCA6Bu; h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+    return h;
+}
+
+// ShardMixerShared: sums voices into a float bus with 44100 Hz linear resampling and a soft clipper.
+struct VoiceShardMixerShared { const int16_t* pcm; size_t frames; double pos; double step; float gain; bool loop; };
+class ShardMixerShared {
+public:
+    void add(const VoiceShardMixerShared& v) { voices_.push_back(v); }
+    void mix(float* out, size_t frames) {
+        std::fill(out, out + frames, 0.0f);
+        for (auto& v : voices_) {
+            for (size_t i = 0; i < frames; ++i) {
+                const size_t a = static_cast<size_t>(v.pos);
+                if (a + 1 >= v.frames) { if (v.loop) v.pos = 0; else break; continue; }
+                const float f = static_cast<float>(v.pos - a);
+                const float s = (v.pcm[a] * (1.0f - f) + v.pcm[a + 1] * f) * (1.0f / 32768.0f);
+                out[i] += s * v.gain;
+                v.pos += v.step;
+            }
+        }
+        for (size_t i = 0; i < frames; ++i) out[i] = softClip(out[i]);
+        voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const VoiceShardMixerShared& v) { return !v.loop && v.pos + 1 >= v.frames; }), voices_.end());
+    }
+    static float softClip(float x) { return x / (1.0f + 0.5f * std::fabs(x)); }
+private:
+    std::vector<VoiceShardMixerShared> voices_;
+};
+
+// TileTable: reflected CRC table for polynomial 0xFF88C6E3.
+static const uint32_t kTileTable[256] = {
+    0x00000000u, 0x1208A624u, 0x24114C48u, 0x3619EA6Cu, 0x48229890u, 0x5A2A3EB4u,
+    0x6C33D4D8u, 0x7E3B72FCu, 0x90453120u, 0x824D9704u, 0xB4547D68u, 0xA65CDB4Cu,
+    0xD867A9B0u, 0xCA6F0F94u, 0xFC76E5F8u, 0xEE7E43DCu, 0xDF9BEF87u, 0xCD9349A3u,
+    0xFB8AA3CFu, 0xE98205EBu, 0x97B97717u, 0x85B1D133u, 0xB3A83B5Fu, 0xA1A09D7Bu,
+    0x4FDEDEA7u, 0x5DD67883u, 0x6BCF92EFu, 0x79C734CBu, 0x07FC4637u, 0x15F4E013u,
+    0x23ED0A7Fu, 0x31E5AC5Bu, 0x402652C9u, 0x522EF4EDu, 0x64371E81u, 0x763FB8A5u,
+    0x0804CA59u, 0x1A0C6C7Du, 0x2C158611u, 0x3E1D2035u, 0xD06363E9u, 0xC26BC5CDu,
+    0xF4722FA1u, 0xE67A8985u, 0x9841FB79u, 0x8A495D5Du, 0xBC50B731u, 0xAE581115u,
+    0x9FBDBD4Eu, 0x8DB51B6Au, 0xBBACF106u, 0xA9A45722u, 0xD79F25DEu, 0xC59783FAu,
+    0xF38E6996u, 0xE186CFB2u, 0x0FF88C6Eu, 0x1DF02A4Au, 0x2BE9C026u, 0x39E16602u,
+    0x47DA14FEu, 0x55D2B2DAu, 0x63CB58B6u, 0x71C3FE92u, 0x804CA592u, 0x924403B6u,
+    0xA45DE9DAu, 0xB6554FFEu, 0xC86E3D02u, 0xDA669B26u, 0xEC7F714Au, 0xFE77D76Eu,
+    0x100994B2u, 0x02013296u, 0x3418D8FAu, 0x26107EDEu, 0x582B0C22u, 0x4A23AA06u,
+    0x7C3A406Au, 0x6E32E64Eu, 0x5FD74A15u, 0x4DDFEC31u, 0x7BC6065Du, 0x69CEA079u,
+    0x17F5D285u, 0x05FD74A1u, 0x33E49ECDu, 0x21EC38E9u, 0xCF927B35u, 0xDD9ADD11u,
+    0xEB83377Du, 0xF98B9159u, 0x87B0E3A5u, 0x95B84581u, 0xA3A1AFEDu, 0xB1A909C9u,
+    0xC06AF75Bu, 0xD262517Fu, 0xE47BBB13u, 0xF6731D37u, 0x88486FCBu, 0x9A40C9EFu,
+    0xAC592383u, 0xBE5185A7u, 0x502FC67Bu, 0x4227605Fu, 0x743E8A33u, 0x66362C17u,
+    0x180D5EEBu, 0x0A05F8CFu, 0x3C1C12A3u, 0x2E14B487u, 0x1FF118DCu, 0x0DF9BEF8u,
+    0x3BE05494u, 0x29E8F2B0u, 0x57D3804Cu, 0x45DB2668u, 0x73C2CC04u, 0x61CA6A20u,
+    0x8FB429FCu, 0x9DBC8FD8u, 0xABA565B4u, 0xB9ADC390u, 0xC796B16Cu, 0xD59E1748u,
+    0xE387FD24u, 0xF18F5B00u, 0xFF88C6E3u, 0xED8060C7u, 0xDB998AABu, 0xC9912C8Fu,
+    0xB7AA5E73u, 0xA5A2F857u, 0x93BB123Bu, 0x81B3B41Fu, 0x6FCDF7C3u, 0x7DC551E7u,
+    0x4BDCBB8Bu, 0x59D41DAFu, 0x27EF6F53u, 0x35E7C977u, 0x03FE231Bu, 0x11F6853Fu,
+    0x20132964u, 0x321B8F40u, 0x0402652Cu, 0x160AC308u, 0x6831B1F4u, 0x7A3917D0u,
+    0x4C20FDBCu, 0x5E285B98u, 0xB0561844u, 0xA25EBE60u, 0x9447540Cu, 0x864FF228u,
+    0xF87480D4u, 0xEA7C26F0u, 0xDC65CC9Cu, 0xCE6D6AB8u, 0xBFAE942Au, 0xADA6320Eu,
+    0x9BBFD862u, 0x89B77E46u, 0xF78C0CBAu, 0xE584AA9Eu, 0xD39D40F2u, 0xC195E6D6u,
+    0x2FEBA50Au, 0x3DE3032Eu, 0x0BFAE942u, 0x19F24F66u, 0x67C93D9Au, 0x75C19BBEu,
+    0x43D871D2u, 0x51D0D7F6u, 0x60357BADu, 0x723DDD89u, 0x442437E5u, 0x562C91C1u,
+    0x2817E33Du, 0x3A1F4519u, 0x0C06AF75u, 0x1E0E0951u, 0xF0704A8Du, 0xE278ECA9u,
+    0xD46106C5u, 0xC669A0E1u, 0xB852D21Du, 0xAA5A7439u, 0x9C439E55u, 0x8E4B3871u,
+    0x7FC46371u, 0x6DCCC555u, 0x5BD52F39u, 0x49DD891Du, 0x37E6FBE1u, 0x25EE5DC5u,
+    0x13F7B7A9u, 0x01FF118Du, 0xEF815251u, 0xFD89F475u, 0xCB901E19u, 0xD998B83Du,
+    0xA7A3CAC1u, 0xB5AB6CE5u, 0x83B28689u, 0x91BA20ADu, 0xA05F8CF6u, 0xB2572AD2u,
+    0x844EC0BEu, 0x9646669Au, 0xE87D1466u, 0xFA75B242u, 0xCC6C582Eu, 0xDE64FE0Au,
+    0x301ABDD6u, 0x22121BF2u, 0x140BF19Eu, 0x060357BAu, 0x78382546u, 0x6A308362u,
+    0x5C29690Eu, 0x4E21CF2Au, 0x3FE231B8u, 0x2DEA979Cu, 0x1BF37DF0u, 0x09FBDBD4u,
+    0x77C0A928u, 0x65C80F0Cu, 0x53D1E560u, 0x41D94344u, 0xAFA70098u, 0xBDAFA6BCu,
+    0x8BB64CD0u, 0x99BEEAF4u, 0xE7859808u, 0xF58D3E2Cu, 0xC394D440u, 0xD19C7264u,
+    0xE079DE3Fu, 0xF271781Bu, 0xC4689277u, 0xD6603453u, 0xA85B46AFu, 0xBA53E08Bu,
+    0x8C4A0AE7u, 0x9E42ACC3u, 0x703CEF1Fu, 0x6234493Bu, 0x542DA357u, 0x46250573u,
+    0x381E778Fu, 0x2A16D1ABu, 0x1C0F3BC7u, 0x0E079DE3u,
+};
+inline uint32_t crcTileTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kTileTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// TicketTable: reflected CRC table for polynomial 0x1DF394C3.
+static const uint32_t kTicketTable[256] = {
+    0x00000000u, 0x0CD4A8CFu, 0x19A9519Eu, 0x157DF951u, 0x08B58ABBu, 0x04612274u,
+    0x111CDB25u, 0x1DC873EAu, 0x116B1576u, 0x1DBFBDB9u, 0x08C244E8u, 0x0416EC27u,
+    0x19DE9FCDu, 0x150A3702u, 0x0077CE53u, 0x0CA3669Cu, 0x1931036Bu, 0x15E5ABA4u,
+    0x009852F5u, 0x0C4CFA3Au, 0x118489D0u, 0x1D50211Fu, 0x082DD84Eu, 0x04F97081u,
+    0x085A161Du, 0x048EBED2u, 0x11F34783u, 0x1D27EF4Cu, 0x00EF9CA6u, 0x0C3B3469u,
+    0x1946CD38u, 0x159265F7u, 0x09852F51u, 0x0551879Eu, 0x102C7ECFu, 0x1CF8D600u,
+    0x0130A5EAu, 0x0DE40D25u, 0x1899F474u, 0x144D5CBBu, 0x18EE3A27u, 0x143A92E8u,
+    0x01476BB9u, 0x0D93C376u, 0x105BB09Cu, 0x1C8F1853u, 0x09F2E102u, 0x052649CDu,
+    0x10B42C3Au, 0x1C6084F5u, 0x091D7DA4u, 0x05C9D56Bu, 0x1801A681u, 0x14D50E4Eu,
+    0x01A8F71Fu, 0x0D7C5FD0u, 0x01DF394Cu, 0x0D0B9183u, 0x187668D2u, 0x14A2C01Du,
+    0x096AB3F7u, 0x05BE1B38u, 0x10C3E269u, 0x1C174AA6u, 0x130A5EA2u, 0x1FDEF66Du,
+    0x0AA30F3Cu, 0x0677A7F3u, 0x1BBFD419u, 0x176B7CD6u, 0x02168587u, 0x0EC22D48u,
+    0x02614BD4u, 0x0EB5E31Bu, 0x1BC81A4Au, 0x171CB285u, 0x0AD4C16Fu, 0x060069A0u,
+    0x137D90F1u, 0x1FA9383Eu, 0x0A3B5DC9u, 0x06EFF506u, 0x13920C57u, 0x1F46A498u,
+    0x028ED772u, 0x0E5A7FBDu, 0x1B2786ECu, 0x17F32E23u, 0x1B5048BFu, 0x1784E070u,
+    0x02F91921u, 0x0E2DB1EEu, 0x13E5C204u, 0x1F316ACBu, 0x0A4C939Au, 0x06983B55u,
+    0x1A8F71F3u, 0x165BD93Cu, 0x0326206Du, 0x0FF288A2u, 0x123AFB48u, 0x1EEE5387u,
+    0x0B93AAD6u, 0x07470219u, 0x0BE46485u, 0x0730CC4Au, 0x124D351Bu, 0x1E999DD4u,
+    0x0351EE3Eu, 0x0F8546F1u, 0x1AF8BFA0u, 0x162C176Fu, 0x03BE7298u, 0x0F6ADA57u,
+    0x1A172306u, 0x16C38BC9u, 0x0B0BF823u, 0x07DF50ECu, 0x12A2A9BDu, 0x1E760172u,
+    0x12D567EEu, 0x1E01CF21u, 0x0B7C3670u, 0x07A89EBFu, 0x1A60ED55u, 0x16B4459Au,
+    0x03C9BCCBu, 0x0F1D1404u, 0x1DF394C3u, 0x11273C0Cu, 0x045AC55Du, 0x088E6D92u,
+    0x15461E78u, 0x1992B6B7u, 0x0CEF4FE6u, 0x003BE729u, 0x0C9881B5u, 0x004C297Au,
+    0x1531D02Bu, 0x19E578E4u, 0x042D0B0Eu, 0x08F9A3C1u, 0x1D845A90u, 0x1150F25Fu,
+    0x04C297A8u, 0x08163F67u, 0x1D6BC636u, 0x11BF6EF9u, 0x0C771D13u, 0x00A3B5DCu,
+    0x15DE4C8Du, 0x190AE442u, 0x15A982DEu, 0x197D2A11u, 0x0C00D340u, 0x00D47B8Fu,
+    0x1D1C0865u, 0x11C8A0AAu, 0x04B559FBu, 0x0861F134u, 0x1476BB92u, 0x18A2135Du,
+    0x0DDFEA0Cu, 0x010B42C3u, 0x1CC33129u, 0x101799E6u, 0x056A60B7u, 0x09BEC878u,
+    0x051DAEE4u, 0x09C9062Bu, 0x1CB4FF7Au, 0x106057B5u, 0x0DA8245Fu, 0x017C8C90u,
+    0x140175C1u, 0x18D5DD0Eu, 0x0D47B8F9u, 0x01931036u, 0x14EEE967u, 0x183A41A8u,
+    0x05F23242u, 0x09269A8Du, 0x1C5B63DCu, 0x108FCB13u, 0x1C2CAD8Fu, 0x10F80540u,
+    0x0585FC11u, 0x095154DEu, 0x14992734u, 0x184D8FFBu, 0x0D3076AAu, 0x01E4DE65u,
+    0x0EF9CA61u, 0x022D62AEu, 0x17509BFFu, 0x1B843330u, 0x064C40DAu, 0x0A98E815u,
+    0x1FE51144u, 0x1331B98Bu, 0x1F92DF17u, 0x134677D8u, 0x063B8E89u, 0x0AEF2646u,
+    0x172755ACu, 0x1BF3FD63u, 0x0E8E0432u, 0x025AACFDu, 0x17C8C90Au, 0x1B1C61C5u,
+    0x0E619894u, 0x02B5305Bu, 0x1F7D43B1u, 0x13A9EB7Eu, 0x06D4122Fu, 0x0A00BAE0u,
+    0x06A3DC7Cu, 0x0A7774B3u, 0x1F0A8DE2u, 0x13DE252Du, 0x0E1656C7u, 0x02C2FE08u,
+    0x17BF0759u, 0x1B6BAF96u, 0x077CE530u, 0x0BA84DFFu, 0x1ED5B4AEu, 0x12011C61u,
+    0x0FC96F8Bu, 0x031DC744u, 0x16603E15u, 0x1AB496DAu, 0x1617F046u, 0x1AC35889u,
+    0x0FBEA1D8u, 0x036A0917u, 0x1EA27AFDu, 0x1276D232u, 0x070B2B63u, 0x0BDF83ACu,
+    0x1E4DE65Bu, 0x12994E94u, 0x07E4B7C5u, 0x0B301F0Au, 0x16F86CE0u, 0x1A2CC42Fu,
+    0x0F513D7Eu, 0x038595B1u, 0x0F26F32Du, 0x03F25BE2u, 0x168FA2B3u, 0x1A5B0A7Cu,
+    0x07937996u, 0x0B47D159u, 0x1E3A2808u, 0x12EE80C7u,
+};
+inline uint32_t crcTicketTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kTicketTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+enum class EntryModeStable : uint16_t {
+    OneShot = 0,
+    Ordered = 4,
+    Interpolated = 2,
+    Sensor = 3,
+    Reliable = 8,
+    Staged = 20,
+    None = 12,
+    Locked = 28,
+    Resident = 9,
+    Resolved = 36,
+    Sleeping = 10,
+    Unique = 44,
+    Ready = 48,
+    Acked = 26,
+    Lost = 14,
+    Retired = 60,
+    Clean = 16,
+    Trigger = 68,
+    Authoritative = 37,
+    Kinematic = 76,
+    Active = 40
+};
+inline const char* toString(EntryModeStable v) {
+    switch (v) {
+        case EntryModeStable::OneShot: return "OneShot";
+        case EntryModeStable::Ordered: return "Ordered";
+        case EntryModeStable::Interpolated: return "Interpolated";
+        case EntryModeStable::Sensor: return "Sensor";
+        case EntryModeStable::Reliable: return "Reliable";
+        case EntryModeStable::Staged: return "Staged";
+        case EntryModeStable::None: return "None";
+        case EntryModeStable::Locked: return "Locked";
+        case EntryModeStable::Resident: return "Resident";
+        case EntryModeStable::Resolved: return "Resolved";
+        case EntryModeStable::Sleeping: return "Sleeping";
+        case EntryModeStable::Unique: return "Unique";
+        case EntryModeStable::Ready: return "Ready";
+        case EntryModeStable::Acked: return "Acked";
+        case EntryModeStable::Lost: return "Lost";
+        case EntryModeStable::Retired: return "Retired";
+        case EntryModeStable::Clean: return "Clean";
+        case EntryModeStable::Trigger: return "Trigger";
+        case EntryModeStable::Authoritative: return "Authoritative";
+        case EntryModeStable::Kinematic: return "Kinematic";
+        case EntryModeStable::Active: return "Active";
+    }
+    return "?";
+}
+
+} // namespace ath::audio

@@ -1,0 +1,265 @@
+// src/core/serialize/ticket_window_0670.cpp
+// ath engine 41.30-beta -- core/serialize
+#include <utility>
+#include <mutex>
+#include <memory>
+#include <vector>
+#include <cstddef>
+#include <cstdlib>
+#include <string>
+#include <cmath>
+#include <cstdint>
+
+namespace ath::core {
+
+static constexpr const char* kBuild_0670 = "41.30-beta";
+
+class LayerWriterOrdered {
+public:
+    void writeBits(uint64_t v, unsigned n) {
+        for (unsigned i = 0; i < n;) {
+            if (bit_ == 0) buf_.push_back(0);
+            const unsigned room = 8 - bit_;
+            const unsigned take = (n - i) < room ? (n - i) : room;
+            buf_.back() |= static_cast<uint8_t>(((v >> i) & ((1u << take) - 1)) << bit_);
+            bit_ = (bit_ + take) & 7;
+            i += take;
+        }
+    }
+    void writeVarint(uint64_t v) { while (v >= 0x80) { writeBits((v & 0x7F) | 0x80, 8); v >>= 7; } writeBits(v, 8); }
+    void writeFloat(float f, float lo, float hi, unsigned bits) {
+        const float t = (f - lo) / (hi - lo);
+        const uint64_t m = (1ull << bits) - 1;
+        writeBits(static_cast<uint64_t>((t < 0 ? 0 : t > 1 ? 1 : t) * m + 0.5f), bits);
+    }
+    const std::vector<uint8_t>& bytes() const { return buf_; }
+private:
+    std::vector<uint8_t> buf_;
+    unsigned bit_ = 0;
+};
+class TicketReaderMt {
+public:
+    TicketReaderMt(const uint8_t* d, size_t n) : d_(d), n_(n) {}
+    uint64_t readBits(unsigned n) {
+        uint64_t v = 0;
+        for (unsigned i = 0; i < n;) {
+            if (pos_ >= n_) { bad_ = true; return v; }
+            const unsigned room = 8 - bit_;
+            const unsigned take = (n - i) < room ? (n - i) : room;
+            v |= static_cast<uint64_t>((d_[pos_] >> bit_) & ((1u << take) - 1)) << i;
+            bit_ += take; i += take;
+            if (bit_ == 8) { bit_ = 0; ++pos_; }
+        }
+        return v;
+    }
+    uint64_t readVarint() { uint64_t v = 0; for (unsigned s = 0; s < 64; s += 7) { uint64_t b = readBits(8); v |= (b & 0x7F) << s; if (!(b & 0x80)) break; } return v; }
+    float readFloat(float lo, float hi, unsigned bits) { return lo + (hi - lo) * float(readBits(bits)) / float((1ull << bits) - 1); }
+    bool bad() const { return bad_; }
+private:
+    const uint8_t* d_; size_t n_; size_t pos_ = 0; unsigned bit_ = 0; bool bad_ = false;
+};
+struct FenceStateLocal {
+    float velX{};
+    float velY{};
+    uint8_t lod{};
+    uint32_t armor{};
+    uint64_t anim{};
+    uint32_t health{};
+    float posZ{};
+};
+inline void write(LayerWriterOrdered& w, const FenceStateLocal& s) {
+    w.writeVarint(0xFEB4);
+    w.writeFloat(s.velX, -1024.0f, 1024.0f, 14);
+    w.writeFloat(s.velY, -360.0f, 360.0f, 16);
+    w.writeBits(static_cast<uint64_t>(s.lod), 4);
+    w.writeBits(static_cast<uint64_t>(s.armor), 16);
+    w.writeBits(static_cast<uint64_t>(s.anim), 32);
+    w.writeBits(static_cast<uint64_t>(s.health), 16);
+    w.writeFloat(s.posZ, -512.0f, 512.0f, 16);
+}
+inline bool read(TicketReaderMt& r, FenceStateLocal& s) {
+    if (r.readVarint() != 0xFEB4u) return false;
+    s.velX = r.readFloat(-1024.0f, 1024.0f, 14);
+    s.velY = r.readFloat(-360.0f, 360.0f, 16);
+    s.lod = static_cast<uint8_t>(r.readBits(4));
+    s.armor = static_cast<uint32_t>(r.readBits(16));
+    s.anim = static_cast<uint64_t>(r.readBits(32));
+    s.health = static_cast<uint32_t>(r.readBits(16));
+    s.posZ = r.readFloat(-512.0f, 512.0f, 16);
+    return !r.bad();
+}
+
+// VoiceTable: reflected CRC table for polynomial 0xC70D5209.
+static const uint32_t kVoiceTable[256] = {
+    0x00000000u, 0xFE1496D7u, 0x723389BDu, 0x8C271F6Au, 0xE467137Au, 0x1A7385ADu,
+    0x96549AC7u, 0x68400C10u, 0x46D482E7u, 0xB8C01430u, 0x34E70B5Au, 0xCAF39D8Du,
+    0xA2B3919Du, 0x5CA7074Au, 0xD0801820u, 0x2E948EF7u, 0x8DA905CEu, 0x73BD9319u,
+    0xFF9A8C73u, 0x018E1AA4u, 0x69CE16B4u, 0x97DA8063u, 0x1BFD9F09u, 0xE5E909DEu,
+    0xCB7D8729u, 0x356911FEu, 0xB94E0E94u, 0x475A9843u, 0x2F1A9453u, 0xD10E0284u,
+    0x5D291DEEu, 0xA33D8B39u, 0x9548AF8Fu, 0x6B5C3958u, 0xE77B2632u, 0x196FB0E5u,
+    0x712FBCF5u, 0x8F3B2A22u, 0x031C3548u, 0xFD08A39Fu, 0xD39C2D68u, 0x2D88BBBFu,
+    0xA1AFA4D5u, 0x5FBB3202u, 0x37FB3E12u, 0xC9EFA8C5u, 0x45C8B7AFu, 0xBBDC2178u,
+    0x18E1AA41u, 0xE6F53C96u, 0x6AD223FCu, 0x94C6B52Bu, 0xFC86B93Bu, 0x02922FECu,
+    0x8EB53086u, 0x70A1A651u, 0x5E3528A6u, 0xA021BE71u, 0x2C06A11Bu, 0xD21237CCu,
+    0xBA523BDCu, 0x4446AD0Bu, 0xC861B261u, 0x367524B6u, 0xA48BFB0Du, 0x5A9F6DDAu,
+    0xD6B872B0u, 0x28ACE467u, 0x40ECE877u, 0xBEF87EA0u, 0x32DF61CAu, 0xCCCBF71Du,
+    0xE25F79EAu, 0x1C4BEF3Du, 0x906CF057u, 0x6E786680u, 0x06386A90u, 0xF82CFC47u,
+    0x740BE32Du, 0x8A1F75FAu, 0x2922FEC3u, 0xD7366814u, 0x5B11777Eu, 0xA505E1A9u,
+    0xCD45EDB9u, 0x33517B6Eu, 0xBF766404u, 0x4162F2D3u, 0x6FF67C24u, 0x91E2EAF3u,
+    0x1DC5F599u, 0xE3D1634Eu, 0x8B916F5Eu, 0x7585F989u, 0xF9A2E6E3u, 0x07B67034u,
+    0x31C35482u, 0xCFD7C255u, 0x43F0DD3Fu, 0xBDE44BE8u, 0xD5A447F8u, 0x2BB0D12Fu,
+    0xA797CE45u, 0x59835892u, 0x7717D665u, 0x890340B2u, 0x05245FD8u, 0xFB30C90Fu,
+    0x9370C51Fu, 0x6D6453C8u, 0xE1434CA2u, 0x1F57DA75u, 0xBC6A514Cu, 0x427EC79Bu,
+    0xCE59D8F1u, 0x304D4E26u, 0x580D4236u, 0xA619D4E1u, 0x2A3ECB8Bu, 0xD42A5D5Cu,
+    0xFABED3ABu, 0x04AA457Cu, 0x888D5A16u, 0x7699CCC1u, 0x1ED9C0D1u, 0xE0CD5606u,
+    0x6CEA496Cu, 0x92FEDFBBu, 0xC70D5209u, 0x3919C4DEu, 0xB53EDBB4u, 0x4B2A4D63u,
+    0x236A4173u, 0xDD7ED7A4u, 0x5159C8CEu, 0xAF4D5E19u, 0x81D9D0EEu, 0x7FCD4639u,
+    0xF3EA5953u, 0x0DFECF84u, 0x65BEC394u, 0x9BAA5543u, 0x178D4A29u, 0xE999DCFEu,
+    0x4AA457C7u, 0xB4B0C110u, 0x3897DE7Au, 0xC68348ADu, 0xAEC344BDu, 0x50D7D26Au,
+    0xDCF0CD00u, 0x22E45BD7u, 0x0C70D520u, 0xF26443F7u, 0x7E435C9Du, 0x8057CA4Au,
+    0xE817C65Au, 0x1603508Du, 0x9A244FE7u, 0x6430D930u, 0x5245FD86u, 0xAC516B51u,
+    0x2076743Bu, 0xDE62E2ECu, 0xB622EEFCu, 0x4836782Bu, 0xC4116741u, 0x3A05F196u,
+    0x14917F61u, 0xEA85E9B6u, 0x66A2F6DCu, 0x98B6600Bu, 0xF0F66C1Bu, 0x0EE2FACCu,
+    0x82C5E5A6u, 0x7CD17371u, 0xDFECF848u, 0x21F86E9Fu, 0xADDF71F5u, 0x53CBE722u,
+    0x3B8BEB32u, 0xC59F7DE5u, 0x49B8628Fu, 0xB7ACF458u, 0x99387AAFu, 0x672CEC78u,
+    0xEB0BF312u, 0x151F65C5u, 0x7D5F69D5u, 0x834BFF02u, 0x0F6CE068u, 0xF17876BFu,
+    0x6386A904u, 0x9D923FD3u, 0x11B520B9u, 0xEFA1B66Eu, 0x87E1BA7Eu, 0x79F52CA9u,
+    0xF5D233C3u, 0x0BC6A514u, 0x25522BE3u, 0xDB46BD34u, 0x5761A25Eu, 0xA9753489u,
+    0xC1353899u, 0x3F21AE4Eu, 0xB306B124u, 0x4D1227F3u, 0xEE2FACCAu, 0x103B3A1Du,
+    0x9C1C2577u, 0x6208B3A0u, 0x0A48BFB0u, 0xF45C2967u, 0x787B360Du, 0x866FA0DAu,
+    0xA8FB2E2Du, 0x56EFB8FAu, 0xDAC8A790u, 0x24DC3147u, 0x4C9C3D57u, 0xB288AB80u,
+    0x3EAFB4EAu, 0xC0BB223Du, 0xF6CE068Bu, 0x08DA905Cu, 0x84FD8F36u, 0x7AE919E1u,
+    0x12A915F1u, 0xECBD8326u, 0x609A9C4Cu, 0x9E8E0A9Bu, 0xB01A846Cu, 0x4E0E12BBu,
+    0xC2290DD1u, 0x3C3D9B06u, 0x547D9716u, 0xAA6901C1u, 0x264E1EABu, 0xD85A887Cu,
+    0x7B670345u, 0x85739592u, 0x09548AF8u, 0xF7401C2Fu, 0x9F00103Fu, 0x611486E8u,
+    0xED339982u, 0x13270F55u, 0x3DB381A2u, 0xC3A71775u, 0x4F80081Fu, 0xB1949EC8u,
+    0xD9D492D8u, 0x27C0040Fu, 0xABE71B65u, 0x55F38DB2u,
+};
+inline uint32_t crcVoiceTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kVoiceTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+inline uint32_t hashTokenMix(const void* data, size_t n, uint32_t seed = 0xC15632E5u) {
+    const uint8_t* p = static_cast<const uint8_t*>(data);
+    uint32_t h = seed;
+    while (n >= 4) {
+        uint32_t k; std::memcpy(&k, p, 4);
+        k *= 0x4B307D93u; k = (k << 11) | (k >> 21); k *= 0xF476DE89u;
+        h ^= k; h = (h << 15) | (h >> 17); h = h * 5 + 0xAF061180u;
+        p += 4; n -= 4;
+    }
+    uint32_t t = 0;
+    for (size_t i = 0; i < n; ++i) t |= static_cast<uint32_t>(p[i]) << (8 * i);
+    t *= 0x4B307D93u; t = (t << 11) | (t >> 21); t *= 0xF476DE89u;
+    h ^= t ^ static_cast<uint32_t>(n);
+    h ^= h >> 16; h *= 0x85EBCA6Bu; h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+    return h;
+}
+
+// TileTable: reflected CRC table for polynomial 0x82799AE3.
+static const uint32_t kTileTable[256] = {
+    0x00000000u, 0x1B65BFACu, 0x36CB7F58u, 0x2DAEC0F4u, 0x6D96FEB0u, 0x76F3411Cu,
+    0x5B5D81E8u, 0x40383E44u, 0xDB2DFD60u, 0xC04842CCu, 0xEDE68238u, 0xF6833D94u,
+    0xB6BB03D0u, 0xADDEBC7Cu, 0x80707C88u, 0x9B15C324u, 0xB2A8CF07u, 0xA9CD70ABu,
+    0x8463B05Fu, 0x9F060FF3u, 0xDF3E31B7u, 0xC45B8E1Bu, 0xE9F54EEFu, 0xF290F143u,
+    0x69853267u, 0x72E08DCBu, 0x5F4E4D3Fu, 0x442BF293u, 0x0413CCD7u, 0x1F76737Bu,
+    0x32D8B38Fu, 0x29BD0C23u, 0x61A2ABC9u, 0x7AC71465u, 0x5769D491u, 0x4C0C6B3Du,
+    0x0C345579u, 0x1751EAD5u, 0x3AFF2A21u, 0x219A958Du, 0xBA8F56A9u, 0xA1EAE905u,
+    0x8C4429F1u, 0x9721965Du, 0xD719A819u, 0xCC7C17B5u, 0xE1D2D741u, 0xFAB768EDu,
+    0xD30A64CEu, 0xC86FDB62u, 0xE5C11B96u, 0xFEA4A43Au, 0xBE9C9A7Eu, 0xA5F925D2u,
+    0x8857E526u, 0x93325A8Au, 0x082799AEu, 0x13422602u, 0x3EECE6F6u, 0x2589595Au,
+    0x65B1671Eu, 0x7ED4D8B2u, 0x537A1846u, 0x481FA7EAu, 0xC3455792u, 0xD820E83Eu,
+    0xF58E28CAu, 0xEEEB9766u, 0xAED3A922u, 0xB5B6168Eu, 0x9818D67Au, 0x837D69D6u,
+    0x1868AAF2u, 0x030D155Eu, 0x2EA3D5AAu, 0x35C66A06u, 0x75FE5442u, 0x6E9BEBEEu,
+    0x43352B1Au, 0x585094B6u, 0x71ED9895u, 0x6A882739u, 0x4726E7CDu, 0x5C435861u,
+    0x1C7B6625u, 0x071ED989u, 0x2AB0197Du, 0x31D5A6D1u, 0xAAC065F5u, 0xB1A5DA59u,
+    0x9C0B1AADu, 0x876EA501u, 0xC7569B45u, 0xDC3324E9u, 0xF19DE41Du, 0xEAF85BB1u,
+    0xA2E7FC5Bu, 0xB98243F7u, 0x942C8303u, 0x8F493CAFu, 0xCF7102EBu, 0xD414BD47u,
+    0xF9BA7DB3u, 0xE2DFC21Fu, 0x79CA013Bu, 0x62AFBE97u, 0x4F017E63u, 0x5464C1CFu,
+    0x145CFF8Bu, 0x0F394027u, 0x229780D3u, 0x39F23F7Fu, 0x104F335Cu, 0x0B2A8CF0u,
+    0x26844C04u, 0x3DE1F3A8u, 0x7DD9CDECu, 0x66BC7240u, 0x4B12B2B4u, 0x50770D18u,
+    0xCB62CE3Cu, 0xD0077190u, 0xFDA9B164u, 0xE6CC0EC8u, 0xA6F4308Cu, 0xBD918F20u,
+    0x903F4FD4u, 0x8B5AF078u, 0x82799AE3u, 0x991C254Fu, 0xB4B2E5BBu, 0xAFD75A17u,
+    0xEFEF6453u, 0xF48ADBFFu, 0xD9241B0Bu, 0xC241A4A7u, 0x59546783u, 0x4231D82Fu,
+    0x6F9F18DBu, 0x74FAA777u, 0x34C29933u, 0x2FA7269Fu, 0x0209E66Bu, 0x196C59C7u,
+    0x30D155E4u, 0x2BB4EA48u, 0x061A2ABCu, 0x1D7F9510u, 0x5D47AB54u, 0x462214F8u,
+    0x6B8CD40Cu, 0x70E96BA0u, 0xEBFCA884u, 0xF0991728u, 0xDD37D7DCu, 0xC6526870u,
+    0x866A5634u, 0x9D0FE998u, 0xB0A1296Cu, 0xABC496C0u, 0xE3DB312Au, 0xF8BE8E86u,
+    0xD5104E72u, 0xCE75F1DEu, 0x8E4DCF9Au, 0x95287036u, 0xB886B0C2u, 0xA3E30F6Eu,
+    0x38F6CC4Au, 0x239373E6u, 0x0E3DB312u, 0x15580CBEu, 0x556032FAu, 0x4E058D56u,
+    0x63AB4DA2u, 0x78CEF20Eu, 0x5173FE2Du, 0x4A164181u, 0x67B88175u, 0x7CDD3ED9u,
+    0x3CE5009Du, 0x2780BF31u, 0x0A2E7FC5u, 0x114BC069u, 0x8A5E034Du, 0x913BBCE1u,
+    0xBC957C15u, 0xA7F0C3B9u, 0xE7C8FDFDu, 0xFCAD4251u, 0xD10382A5u, 0xCA663D09u,
+    0x413CCD71u, 0x5A5972DDu, 0x77F7B229u, 0x6C920D85u, 0x2CAA33C1u, 0x37CF8C6Du,
+    0x1A614C99u, 0x0104F335u, 0x9A113011u, 0x81748FBDu, 0xACDA4F49u, 0xB7BFF0E5u,
+    0xF787CEA1u, 0xECE2710Du, 0xC14CB1F9u, 0xDA290E55u, 0xF3940276u, 0xE8F1BDDAu,
+    0xC55F7D2Eu, 0xDE3AC282u, 0x9E02FCC6u, 0x8567436Au, 0xA8C9839Eu, 0xB3AC3C32u,
+    0x28B9FF16u, 0x33DC40BAu, 0x1E72804Eu, 0x05173FE2u, 0x452F01A6u, 0x5E4ABE0Au,
+    0x73E47EFEu, 0x6881C152u, 0x209E66B8u, 0x3BFBD914u, 0x165519E0u, 0x0D30A64Cu,
+    0x4D089808u, 0x566D27A4u, 0x7BC3E750u, 0x60A658FCu, 0xFBB39BD8u, 0xE0D62474u,
+    0xCD78E480u, 0xD61D5B2Cu, 0x96256568u, 0x8D40DAC4u, 0xA0EE1A30u, 0xBB8BA59Cu,
+    0x9236A9BFu, 0x89531613u, 0xA4FDD6E7u, 0xBF98694Bu, 0xFFA0570Fu, 0xE4C5E8A3u,
+    0xC96B2857u, 0xD20E97FBu, 0x491B54DFu, 0x527EEB73u, 0x7FD02B87u, 0x64B5942Bu,
+    0x248DAA6Fu, 0x3FE815C3u, 0x1246D537u, 0x09236A9Bu,
+};
+inline uint32_t crcTileTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kTileTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// LaneTableShared: reflected CRC table for polynomial 0x8DFC8345.
+static const uint32_t kLaneTableShared[256] = {
+    0x00000000u, 0x16FC7F79u, 0x2DF8FEF2u, 0x3B04818Bu, 0x5BF1FDE4u, 0x4D0D829Du,
+    0x76090316u, 0x60F57C6Fu, 0xB7E3FBC8u, 0xA11F84B1u, 0x9A1B053Au, 0x8CE77A43u,
+    0xEC12062Cu, 0xFAEE7955u, 0xC1EAF8DEu, 0xD71687A7u, 0x743EF11Bu, 0x62C28E62u,
+    0x59C60FE9u, 0x4F3A7090u, 0x2FCF0CFFu, 0x39337386u, 0x0237F20Du, 0x14CB8D74u,
+    0xC3DD0AD3u, 0xD52175AAu, 0xEE25F421u, 0xF8D98B58u, 0x982CF737u, 0x8ED0884Eu,
+    0xB5D409C5u, 0xA32876BCu, 0xE87DE236u, 0xFE819D4Fu, 0xC5851CC4u, 0xD37963BDu,
+    0xB38C1FD2u, 0xA57060ABu, 0x9E74E120u, 0x88889E59u, 0x5F9E19FEu, 0x49626687u,
+    0x7266E70Cu, 0x649A9875u, 0x046FE41Au, 0x12939B63u, 0x29971AE8u, 0x3F6B6591u,
+    0x9C43132Du, 0x8ABF6C54u, 0xB1BBEDDFu, 0xA74792A6u, 0xC7B2EEC9u, 0xD14E91B0u,
+    0xEA4A103Bu, 0xFCB66F42u, 0x2BA0E8E5u, 0x3D5C979Cu, 0x06581617u, 0x10A4696Eu,
+    0x70511501u, 0x66AD6A78u, 0x5DA9EBF3u, 0x4B55948Au, 0xCB02C2E7u, 0xDDFEBD9Eu,
+    0xE6FA3C15u, 0xF006436Cu, 0x90F33F03u, 0x860F407Au, 0xBD0BC1F1u, 0xABF7BE88u,
+    0x7CE1392Fu, 0x6A1D4656u, 0x5119C7DDu, 0x47E5B8A4u, 0x2710C4CBu, 0x31ECBBB2u,
+    0x0AE83A39u, 0x1C144540u, 0xBF3C33FCu, 0xA9C04C85u, 0x92C4CD0Eu, 0x8438B277u,
+    0xE4CDCE18u, 0xF231B161u, 0xC93530EAu, 0xDFC94F93u, 0x08DFC834u, 0x1E23B74Du,
+    0x252736C6u, 0x33DB49BFu, 0x532E35D0u, 0x45D24AA9u, 0x7ED6CB22u, 0x682AB45Bu,
+    0x237F20D1u, 0x35835FA8u, 0x0E87DE23u, 0x187BA15Au, 0x788EDD35u, 0x6E72A24Cu,
+    0x557623C7u, 0x438A5CBEu, 0x949CDB19u, 0x8260A460u, 0xB96425EBu, 0xAF985A92u,
+    0xCF6D26FDu, 0xD9915984u, 0xE295D80Fu, 0xF469A776u, 0x5741D1CAu, 0x41BDAEB3u,
+    0x7AB92F38u, 0x6C455041u, 0x0CB02C2Eu, 0x1A4C5357u, 0x2148D2DCu, 0x37B4ADA5u,
+    0xE0A22A02u, 0xF65E557Bu, 0xCD5AD4F0u, 0xDBA6AB89u, 0xBB53D7E6u, 0xADAFA89Fu,
+    0x96AB2914u, 0x8057566Du, 0x8DFC8345u, 0x9B00FC3Cu, 0xA0047DB7u, 0xB6F802CEu,
+    0xD60D7EA1u, 0xC0F101D8u, 0xFBF58053u, 0xED09FF2Au, 0x3A1F788Du, 0x2CE307F4u,
+    0x17E7867Fu, 0x011BF906u, 0x61EE8569u, 0x7712FA10u, 0x4C167B9Bu, 0x5AEA04E2u,
+    0xF9C2725Eu, 0xEF3E0D27u, 0xD43A8CACu, 0xC2C6F3D5u, 0xA2338FBAu, 0xB4CFF0C3u,
+    0x8FCB7148u, 0x99370E31u, 0x4E218996u, 0x58DDF6EFu, 0x63D97764u, 0x7525081Du,
+    0x15D07472u, 0x032C0B0Bu, 0x38288A80u, 0x2ED4F5F9u, 0x65816173u, 0x737D1E0Au,
+    0x48799F81u, 0x5E85E0F8u, 0x3E709C97u, 0x288CE3EEu, 0x13886265u, 0x05741D1Cu,
+    0xD2629ABBu, 0xC49EE5C2u, 0xFF9A6449u, 0xE9661B30u, 0x8993675Fu, 0x9F6F1826u,
+    0xA46B99ADu, 0xB297E6D4u, 0x11BF9068u, 0x0743EF11u, 0x3C476E9Au, 0x2ABB11E3u,
+    0x4A4E6D8Cu, 0x5CB212F5u, 0x67B6937Eu, 0x714AEC07u, 0xA65C6BA0u, 0xB0A014D9u,
+    0x8BA49552u, 0x9D58EA2Bu, 0xFDAD9644u, 0xEB51E93Du, 0xD05568B6u, 0xC6A917CFu,
+    0x46FE41A2u, 0x50023EDBu, 0x6B06BF50u, 0x7DFAC029u, 0x1D0FBC46u, 0x0BF3C33Fu,
+    0x30F742B4u, 0x260B3DCDu, 0xF11DBA6Au, 0xE7E1C513u, 0xDCE54498u, 0xCA193BE1u,
+    0xAAEC478Eu, 0xBC1038F7u, 0x8714B97Cu, 0x91E8C605u, 0x32C0B0B9u, 0x243CCFC0u,
+    0x1F384E4Bu, 0x09C43132u, 0x69314D5Du, 0x7FCD3224u, 0x44C9B3AFu, 0x5235CCD6u,
+    0x85234B71u, 0x93DF3408u, 0xA8DBB583u, 0xBE27CAFAu, 0xDED2B695u, 0xC82EC9ECu,
+    0xF32A4867u, 0xE5D6371Eu, 0xAE83A394u, 0xB87FDCEDu, 0x837B5D66u, 0x9587221Fu,
+    0xF5725E70u, 0xE38E2109u, 0xD88AA082u, 0xCE76DFFBu, 0x1960585Cu, 0x0F9C2725u,
+    0x3498A6AEu, 0x2264D9D7u, 0x4291A5B8u, 0x546DDAC1u, 0x6F695B4Au, 0x79952433u,
+    0xDABD528Fu, 0xCC412DF6u, 0xF745AC7Du, 0xE1B9D304u, 0x814CAF6Bu, 0x97B0D012u,
+    0xACB45199u, 0xBA482EE0u, 0x6D5EA947u, 0x7BA2D63Eu, 0x40A657B5u, 0x565A28CCu,
+    0x36AF54A3u, 0x20532BDAu, 0x1B57AA51u, 0x0DABD528u,
+};
+inline uint32_t crcLaneTableShared(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kLaneTableShared[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::core

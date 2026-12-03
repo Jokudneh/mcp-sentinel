@@ -1,0 +1,14 @@
+# ci stage symbols
+[pipeline]
+name = "symbols_8"
+version = "41.30"
+channel = "beta"
+agents = 2
+timeout_min = 45
+
+[env]
+ATH_PRESET = "release"
+ATH_TAG = "41.30-beta"
+
+[artifacts.logs
+paths = ["build/logs/

@@ -1,0 +1,16 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Category": "Samples",
+	"Description": "Sample project exercising the headless server loop, replication and the pak mounter.",
+	"Modules": [
+		{ "Name": "Engine", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "NetCore", "Type": "Runtime", "LoadingPhase": "PreDefault" },
+		{ "Name": "PhysicsCore", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "ShaderCache", "Enabled": true },
+		{ "Name": "OnlineSubsystemEOS", "Enabled": false }
+	],
+	"TargetPlatforms": ["Windows", "Linux"]
+}

@@ -1,0 +1,18 @@
+{
+	"FileVersion": 3,
+	"Version": 4,
+	"VersionName": "41.30.0",
+	"FriendlyName": "Online Subsystem EOS",
+	"Description": "Session, presence and entitlement backend over the platform services REST API.",
+	"Category": "Online Platform",
+	"CreatedBy": "ath engine team",
+	"EnabledByDefault": false,
+	"bEnabledByDefault": false,
+	"CanContainContent": false,
+	"Modules": [
+		{ "Name": "OnlineSubsystemEOS", "Type": "Runtime", "LoadingPhase": "PostConfigInit", "PlatformAllowList": ["Win64", "Linux"] }
+	],
+	"Plugins": [
+		{ "Name": "ShaderCache", "Enabled": true }
+	]
+}

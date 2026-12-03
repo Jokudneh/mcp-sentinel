@@ -1,0 +1,82 @@
+// Copyright (c) 2026 ath engine team
+#include "../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+
+Texture2D<float4> HdrColor : register(t0);
+Texture2D<float> LuminanceHistory : register(t1);
+SamplerState LinearClamp : register(s0);
+RWTexture2D<float4> OutColor : register(u0);
+RWStructuredBuffer<uint> Histogram : register(u1);
+
+cbuffer FPostConstants : register(b1)
+{
+	float Exposure;
+	float BloomThreshold;
+	float BloomIntensity;
+	float Gamma;
+	float MinLogLum;
+	float InvLogLumRange;
+	uint HistogramBins;
+	uint Pad0;
+};
+
+groupshared uint LocalHistogram[256];
+
+float3 AcesFilm(float3 X)
+{
+	const float A = 2.51f, B = 0.03f, C = 2.43f, D = 0.59f, E = 0.14f;
+	return saturate((X * (A * X + B)) / (X * (C * X + D) + E));
+}
+
+uint LuminanceToBin(float3 Rgb)
+{
+	float Lum = dot(Rgb, float3(0.2126f, 0.7152f, 0.0722f));
+	if (Lum < 0.0005f)
+	{
+		return 0;
+	}
+	float LogLum = saturate((log2(Lum) - MinLogLum) * InvLogLumRange);
+	return (uint)(LogLum * 254.0f + 1.0f);
+}
+
+[numthreads(16, 16, 1)]
+void BuildHistogramCS(uint3 ThreadId : SV_DispatchThreadID, uint GroupIndex : SV_GroupIndex)
+{
+	LocalHistogram[GroupIndex] = 0;
+	GroupMemoryBarrierWithGroupSync();
+	if (ThreadId.x < (uint)ScreenSize.x && ThreadId.y < (uint)ScreenSize.y)
+	{
+		uint Bin = LuminanceToBin(HdrColor.Load(int3(ThreadId.xy, 0)).rgb);
+		InterlockedAdd(LocalHistogram[Bin], 1u);
+	}
+	GroupMemoryBarrierWithGroupSync();
+	InterlockedAdd(Histogram[GroupIndex], LocalHistogram[GroupIndex]);
+}
+
+[numthreads(16, 16, 1)]
+void TonemapCS(uint3 ThreadId : SV_DispatchThreadID)
+{
+	if (ThreadId.x >= (uint)ScreenSize.x || ThreadId.y >= (uint)ScreenSize.y)
+	{
+		return;
+	}
+	float2 Uv = (float2(ThreadId.xy) + 0.5f) * InvScreenSize;
+	float3 Color = HdrColor.SampleLevel(LinearClamp, Uv, 0).rgb;
+	float3 Bloom = 0;
+	[unroll]
+	for (int i = 1; i <= 4; ++i)
+	{
+		float2 Off = InvScreenSize * (float)i * 1.5f;
+		Bloom += max(HdrColor.SampleLevel(LinearClamp, Uv + float2(Off.x, 0), 0).rgb - BloomThreshold, 0);
+		Bloom += max(HdrColor.SampleLevel(LinearClamp, Uv - float2(Off.x, 0), 0).rgb - BloomThreshold, 0);
+		Bloom += max(HdrColor.SampleLevel(LinearClamp, Uv + float2(0, Off.y), 0).rgb - BloomThreshold, 0);
+		Bloom += max(HdrColor.SampleLevel(LinearClamp, Uv - float2(0, Off.y), 0).rgb - BloomThreshold, 0);
+	}
+	Color += Bloom * (BloomIntensity / 16.0f);
+	float AvgLum = LuminanceHistory.Load(int3(0, 0, 0));
+	float Scale = Exposure / max(AvgLum, 0.0001f);
+	float3 Mapped = AcesFilm(Color * Scale);
+	float Dither = (Hash12(float2(ThreadId.xy) + FrameIndex) - 0.5f) / 255.0f;
+	OutColor[ThreadId.xy] = float4(pow(Mapped, 1.0f / Gamma) + Dither, 1.0f);
+}

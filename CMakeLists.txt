@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.26)
+project(AthEngine VERSION 41.30.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(ATH_RELEASE_CHANNEL "beta" CACHE STRING "release channel baked into FBuildInfo")
+
+if(MSVC)
+  add_compile_options(/W4 /permissive- /Zc:__cplusplus /MP /utf-8)
+  add_compile_definitions(_HAS_EXCEPTIONS=0 ATH_ALIGN_ALLOC=64)
+else()
+  add_compile_options(-Wall -Wextra -fno-exceptions -fno-rtti -fvisibility=hidden)
+endif()
+
+set(ATH_RUNTIME ${CMAKE_SOURCE_DIR}/Engine/Source/Runtime)
+
+# One static library per runtime module: Ath<Module>, sources in Private/, public headers in Public/.
+function(ath_module Name)
+  file(GLOB_RECURSE SRC CONFIGURE_DEPENDS ${ATH_RUNTIME}/${Name}/Private/*.cpp)
+  add_library(Ath${Name} STATIC ${SRC})
+  target_include_directories(Ath${Name} PUBLIC ${ATH_RUNTIME}/${Name}/Public)
+  target_include_directories(Ath${Name} PRIVATE ${ATH_RUNTIME}/${Name}/Private)
+  if(ARGN)
+    target_link_libraries(Ath${Name} PUBLIC ${ARGN})
+  endif()
+endfunction()
+
+ath_module(Core)
+ath_module(CoreUObject AthCore)
+ath_module(InputCore AthCore)
+ath_module(PhysicsCore AthCore)
+ath_module(Chaos AthPhysicsCore AthCore)
+ath_module(PakFile AthCore)
+ath_module(AssetRegistry AthPakFile AthCore)
+ath_module(NetCore AthCore AthCoreUObject)
+ath_module(Online AthCore AthNetCore)
+ath_module(Engine AthCore AthCoreUObject AthInputCore AthPhysicsCore AthAssetRegistry AthPakFile AthNetCore)
+ath_module(RHI AthCore AthCoreUObject)
+ath_module(Renderer AthRHI AthEngine AthCore AthCoreUObject)
+ath_module(Slate AthCore AthCoreUObject AthInputCore)
+ath_module(UMG AthCore AthCoreUObject AthSlate AthInputCore)
+ath_module(AudioMixer AthCore AthCoreUObject)
+
+if(WIN32)
+  file(GLOB ATH_D3D12_SRC CONFIGURE_DEPENDS ${ATH_RUNTIME}/D3D12RHI/Private/*.cpp)
+  add_library(AthD3D12RHI STATIC ${ATH_D3D12_SRC})
+  target_include_directories(AthD3D12RHI PUBLIC ${ATH_RUNTIME}/D3D12RHI/Public)
+  target_link_libraries(AthD3D12RHI PUBLIC AthRHI AthCore d3d12 dxgi dxguid)
+elseif(UNIX)
+  find_package(Vulkan REQUIRED)
+  target_compile_definitions(AthRHI PUBLIC ATH_RHI_VULKAN=1)
+  target_link_libraries(AthRHI PUBLIC Vulkan::Vulkan)
+endif()
+
+set(ATH_PROGRAMS ${CMAKE_SOURCE_DIR}/Engine/Source/Programs)
+add_executable(UnrealPak ${ATH_PROGRAMS}/UnrealPak/Private/Pak.cpp)
+target_link_libraries(UnrealPak PRIVATE AthPakFile AthCore)
+
+add_executable(ShaderCompileWorker
+  ${ATH_PROGRAMS}/ShaderCompileWorker/Main.cpp
+  ${ATH_PROGRAMS}/ShaderCompileWorker/Private/ShaderCompileWorker.cpp)
+target_include_directories(ShaderCompileWorker PRIVATE ${ATH_PROGRAMS}/ShaderCompileWorker/Public)
+target_link_libraries(ShaderCompileWorker PRIVATE AthRHI AthCore)
+
+enable_testing()
+add_subdirectory(Tests)

@@ -1,0 +1,88 @@
+// src/platform/posix/batch_table_0374.inl
+// ath engine 41.30-beta -- platform/posix
+#include <algorithm>
+#include <new>
+#include <cstdint>
+#include <cstdlib>
+#include <cstddef>
+#include "ath/ui/glyph_index_02d4.h"
+#include "ath/audio/replica_set_0b3c.h"
+
+namespace ath::platform {
+
+static constexpr const char* kBuild_0374 = "41.30-beta";
+
+// CursorSinkLinear: ring of formatted log records; oldest overwritten when full.
+class CursorSinkLinear {
+public:
+    enum Level : uint8_t { Trace, Debug, Info, Warn, Error, Fatal };
+    void write(Level lv, const char* sub, const char* msg) {
+        Rec& r = recs_[head_ % 256];
+        r.level = lv; r.tick = ++tick_;
+        std::strncpy(r.sub, sub, sizeof(r.sub) - 1); r.sub[sizeof(r.sub) - 1] = 0;
+        std::strncpy(r.msg, msg, sizeof(r.msg) - 1); r.msg[sizeof(r.msg) - 1] = 0;
+        ++head_;
+    }
+    size_t count() const { return head_ < 256 ? head_ : 256; }
+    size_t errors() const { size_t n = 0; for (size_t i = 0; i < count(); ++i) n += recs_[i].level >= Error; return n; }
+    static const char* tag() { return "41.30-beta"; }
+private:
+    struct Rec { uint8_t level; uint64_t tick; char sub[24]; char msg[120]; };
+    Rec recs_[256];
+    size_t head_ = 0;
+    uint64_t tick_ = 0;
+};
+
+// HandleTable: reflected CRC table for polynomial 0x32A0F119.
+static const uint32_t kHandleTable[256] = {
+    0x00000000u, 0x0210CABFu, 0x0421957Eu, 0x06315FC1u, 0x08432AFCu, 0x0A53E043u,
+    0x0C62BF82u, 0x0E72753Du, 0x108655F8u, 0x12969F47u, 0x14A7C086u, 0x16B70A39u,
+    0x18C57F04u, 0x1AD5B5BBu, 0x1CE4EA7Au, 0x1EF420C5u, 0x210CABF0u, 0x231C614Fu,
+    0x252D3E8Eu, 0x273DF431u, 0x294F810Cu, 0x2B5F4BB3u, 0x2D6E1472u, 0x2F7EDECDu,
+    0x318AFE08u, 0x339A34B7u, 0x35AB6B76u, 0x37BBA1C9u, 0x39C9D4F4u, 0x3BD91E4Bu,
+    0x3DE8418Au, 0x3FF88B35u, 0x2758B5D3u, 0x25487F6Cu, 0x237920ADu, 0x2169EA12u,
+    0x2F1B9F2Fu, 0x2D0B5590u, 0x2B3A0A51u, 0x292AC0EEu, 0x37DEE02Bu, 0x35CE2A94u,
+    0x33FF7555u, 0x31EFBFEAu, 0x3F9DCAD7u, 0x3D8D0068u, 0x3BBC5FA9u, 0x39AC9516u,
+    0x06541E23u, 0x0444D49Cu, 0x02758B5Du, 0x006541E2u, 0x0E1734DFu, 0x0C07FE60u,
+    0x0A36A1A1u, 0x08266B1Eu, 0x16D24BDBu, 0x14C28164u, 0x12F3DEA5u, 0x10E3141Au,
+    0x1E916127u, 0x1C81AB98u, 0x1AB0F459u, 0x18A03EE6u, 0x2BF08995u, 0x29E0432Au,
+    0x2FD11CEBu, 0x2DC1D654u, 0x23B3A369u, 0x21A369D6u, 0x27923617u, 0x2582FCA8u,
+    0x3B76DC6Du, 0x396616D2u, 0x3F574913u, 0x3D4783ACu, 0x3335F691u, 0x31253C2Eu,
+    0x371463EFu, 0x3504A950u, 0x0AFC2265u, 0x08ECE8DAu, 0x0EDDB71Bu, 0x0CCD7DA4u,
+    0x02BF0899u, 0x00AFC226u, 0x069E9DE7u, 0x048E5758u, 0x1A7A779Du, 0x186ABD22u,
+    0x1E5BE2E3u, 0x1C4B285Cu, 0x12395D61u, 0x102997DEu, 0x1618C81Fu, 0x140802A0u,
+    0x0CA83C46u, 0x0EB8F6F9u, 0x0889A938u, 0x0A996387u, 0x04EB16BAu, 0x06FBDC05u,
+    0x00CA83C4u, 0x02DA497Bu, 0x1C2E69BEu, 0x1E3EA301u, 0x180FFCC0u, 0x1A1F367Fu,
+    0x146D4342u, 0x167D89FDu, 0x104CD63Cu, 0x125C1C83u, 0x2DA497B6u, 0x2FB45D09u,
+    0x298502C8u, 0x2B95C877u, 0x25E7BD4Au, 0x27F777F5u, 0x21C62834u, 0x23D6E28Bu,
+    0x3D22C24Eu, 0x3F3208F1u, 0x39035730u, 0x3B139D8Fu, 0x3561E8B2u, 0x3771220Du,
+    0x31407DCCu, 0x3350B773u, 0x32A0F119u, 0x30B03BA6u, 0x36816467u, 0x3491AED8u,
+    0x3AE3DBE5u, 0x38F3115Au, 0x3EC24E9Bu, 0x3CD28424u, 0x2226A4E1u, 0x20366E5Eu,
+    0x2607319Fu, 0x2417FB20u, 0x2A658E1Du, 0x287544A2u, 0x2E441B63u, 0x2C54D1DCu,
+    0x13AC5AE9u, 0x11BC9056u, 0x178DCF97u, 0x159D0528u, 0x1BEF7015u, 0x19FFBAAAu,
+    0x1FCEE56Bu, 0x1DDE2FD4u, 0x032A0F11u, 0x013AC5AEu, 0x070B9A6Fu, 0x051B50D0u,
+    0x0B6925EDu, 0x0979EF52u, 0x0F48B093u, 0x0D587A2Cu, 0x15F844CAu, 0x17E88E75u,
+    0x11D9D1B4u, 0x13C91B0Bu, 0x1DBB6E36u, 0x1FABA489u, 0x199AFB48u, 0x1B8A31F7u,
+    0x057E1132u, 0x076EDB8Du, 0x015F844Cu, 0x034F4EF3u, 0x0D3D3BCEu, 0x0F2DF171u,
+    0x091CAEB0u, 0x0B0C640Fu, 0x34F4EF3Au, 0x36E42585u, 0x30D57A44u, 0x32C5B0FBu,
+    0x3CB7C5C6u, 0x3EA70F79u, 0x389650B8u, 0x3A869A07u, 0x2472BAC2u, 0x2662707Du,
+    0x20532FBCu, 0x2243E503u, 0x2C31903Eu, 0x2E215A81u, 0x28100540u, 0x2A00CFFFu,
+    0x1950788Cu, 0x1B40B233u, 0x1D71EDF2u, 0x1F61274Du, 0x11135270u, 0x130398CFu,
+    0x1532C70Eu, 0x17220DB1u, 0x09D62D74u, 0x0BC6E7CBu, 0x0DF7B80Au, 0x0FE772B5u,
+    0x01950788u, 0x0385CD37u, 0x05B492F6u, 0x07A45849u, 0x385CD37Cu, 0x3A4C19C3u,
+    0x3C7D4602u, 0x3E6D8CBDu, 0x301FF980u, 0x320F333Fu, 0x343E6CFEu, 0x362EA641u,
+    0x28DA8684u, 0x2ACA4C3Bu, 0x2CFB13FAu, 0x2EEBD945u, 0x2099AC78u, 0x228966C7u,
+    0x24B83906u, 0x26A8F3B9u, 0x3E08CD5Fu, 0x3C1807E0u, 0x3A295821u, 0x3839929Eu,
+    0x364BE7A3u, 0x345B2D1Cu, 0x326A72DDu, 0x307AB862u, 0x2E8E98A7u, 0x2C9E5218u,
+    0x2AAF0DD9u, 0x28BFC766u, 0x26CDB25Bu, 0x24DD78E4u, 0x22EC2725u, 0x20FCED9Au,
+    0x1F0466AFu, 0x1D14AC10u, 0x1B25F3D1u, 0x1935396Eu, 0x17474C53u, 0x155786ECu,
+    0x1366D92Du, 0x11761392u, 0x0F823357u, 0x0D92F9E8u, 0x0BA3A629u, 0x09B36C96u,
+    0x07C119ABu, 0x05D1D314u, 0x03E08CD5u, 0x01F0466Au,
+};
+inline uint32_t crcHandleTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kHandleTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::platform

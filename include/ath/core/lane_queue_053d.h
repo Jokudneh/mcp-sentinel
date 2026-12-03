@@ -1,0 +1,94 @@
+// include/ath/core/lane_queue_053d.h
+// ath engine 41.30-beta -- core/core
+#pragma once
+#include <string>
+#include <array>
+#include <thread>
+#include <algorithm>
+#include <new>
+#include <cstddef>
+#include <cstdlib>
+
+namespace ath::core {
+
+static constexpr const char* kBuild_053d = "41.30-beta";
+
+// LaneArena: bump allocator, reset per frame; never frees individual allocations.
+class LaneArena {
+public:
+    explicit LaneArena(size_t bytes = 4194304) : cap_(bytes), base_(static_cast<uint8_t*>(std::malloc(bytes))) {}
+    ~LaneArena() { std::free(base_); }
+    void* alloc(size_t n, size_t align = 16) noexcept {
+        size_t p = (used_ + align - 1) & ~(align - 1);
+        if (p + n > cap_) return nullptr;
+        used_ = p + n;
+        peak_ = used_ > peak_ ? used_ : peak_;
+        return base_ + p;
+    }
+    template <typename T, typename... A> T* make(A&&... a) {
+        void* m = alloc(sizeof(T), alignof(T));
+        return m ? new (m) T(static_cast<A&&>(a)...) : nullptr;
+    }
+    void reset() noexcept { used_ = 0; }
+    size_t used() const noexcept { return used_; }
+    size_t peak() const noexcept { return peak_; }
+private:
+    size_t cap_;
+    size_t used_ = 0;
+    size_t peak_ = 0;
+    uint8_t* base_;
+};
+
+// InputTableMt: reflected CRC table for polynomial 0xAEF1EE3B.
+static const uint32_t kInputTableMt[256] = {
+    0x00000000u, 0x75CDB614u, 0xEB9B6C28u, 0x9E56DA3Cu, 0x8AD50427u, 0xFF18B233u,
+    0x614E680Fu, 0x1483DE1Bu, 0x4849D439u, 0x3D84622Du, 0xA3D2B811u, 0xD61F0E05u,
+    0xC29CD01Eu, 0xB751660Au, 0x2907BC36u, 0x5CCA0A22u, 0x9093A872u, 0xE55E1E66u,
+    0x7B08C45Au, 0x0EC5724Eu, 0x1A46AC55u, 0x6F8B1A41u, 0xF1DDC07Du, 0x84107669u,
+    0xD8DA7C4Bu, 0xAD17CA5Fu, 0x33411063u, 0x468CA677u, 0x520F786Cu, 0x27C2CE78u,
+    0xB9941444u, 0xCC59A250u, 0x7CC48C93u, 0x09093A87u, 0x975FE0BBu, 0xE29256AFu,
+    0xF61188B4u, 0x83DC3EA0u, 0x1D8AE49Cu, 0x68475288u, 0x348D58AAu, 0x4140EEBEu,
+    0xDF163482u, 0xAADB8296u, 0xBE585C8Du, 0xCB95EA99u, 0x55C330A5u, 0x200E86B1u,
+    0xEC5724E1u, 0x999A92F5u, 0x07CC48C9u, 0x7201FEDDu, 0x668220C6u, 0x134F96D2u,
+    0x8D194CEEu, 0xF8D4FAFAu, 0xA41EF0D8u, 0xD1D346CCu, 0x4F859CF0u, 0x3A482AE4u,
+    0x2ECBF4FFu, 0x5B0642EBu, 0xC55098D7u, 0xB09D2EC3u, 0xF9891926u, 0x8C44AF32u,
+    0x1212750Eu, 0x67DFC31Au, 0x735C1D01u, 0x0691AB15u, 0x98C77129u, 0xED0AC73Du,
+    0xB1C0CD1Fu, 0xC40D7B0Bu, 0x5A5BA137u, 0x2F961723u, 0x3B15C938u, 0x4ED87F2Cu,
+    0xD08EA510u, 0xA5431304u, 0x691AB154u, 0x1CD70740u, 0x8281DD7Cu, 0xF74C6B68u,
+    0xE3CFB573u, 0x96020367u, 0x0854D95Bu, 0x7D996F4Fu, 0x2153656Du, 0x549ED379u,
+    0xCAC80945u, 0xBF05BF51u, 0xAB86614Au, 0xDE4BD75Eu, 0x401D0D62u, 0x35D0BB76u,
+    0x854D95B5u, 0xF08023A1u, 0x6ED6F99Du, 0x1B1B4F89u, 0x0F989192u, 0x7A552786u,
+    0xE403FDBAu, 0x91CE4BAEu, 0xCD04418Cu, 0xB8C9F798u, 0x269F2DA4u, 0x53529BB0u,
+    0x47D145ABu, 0x321CF3BFu, 0xAC4A2983u, 0xD9879F97u, 0x15DE3DC7u, 0x60138BD3u,
+    0xFE4551EFu, 0x8B88E7FBu, 0x9F0B39E0u, 0xEAC68FF4u, 0x749055C8u, 0x015DE3DCu,
+    0x5D97E9FEu, 0x285A5FEAu, 0xB60C85D6u, 0xC3C133C2u, 0xD742EDD9u, 0xA28F5BCDu,
+    0x3CD981F1u, 0x491437E5u, 0xAEF1EE3Bu, 0xDB3C582Fu, 0x456A8213u, 0x30A73407u,
+    0x2424EA1Cu, 0x51E95C08u, 0xCFBF8634u, 0xBA723020u, 0xE6B83A02u, 0x93758C16u,
+    0x0D23562Au, 0x78EEE03Eu, 0x6C6D3E25u, 0x19A08831u, 0x87F6520Du, 0xF23BE419u,
+    0x3E624649u, 0x4BAFF05Du, 0xD5F92A61u, 0xA0349C75u, 0xB4B7426Eu, 0xC17AF47Au,
+    0x5F2C2E46u, 0x2AE19852u, 0x762B9270u, 0x03E62464u, 0x9DB0FE58u, 0xE87D484Cu,
+    0xFCFE9657u, 0x89332043u, 0x1765FA7Fu, 0x62A84C6Bu, 0xD23562A8u, 0xA7F8D4BCu,
+    0x39AE0E80u, 0x4C63B894u, 0x58E0668Fu, 0x2D2DD09Bu, 0xB37B0AA7u, 0xC6B6BCB3u,
+    0x9A7CB691u, 0xEFB10085u, 0x71E7DAB9u, 0x042A6CADu, 0x10A9B2B6u, 0x656404A2u,
+    0xFB32DE9Eu, 0x8EFF688Au, 0x42A6CADAu, 0x376B7CCEu, 0xA93DA6F2u, 0xDCF010E6u,
+    0xC873CEFDu, 0xBDBE78E9u, 0x23E8A2D5u, 0x562514C1u, 0x0AEF1EE3u, 0x7F22A8F7u,
+    0xE17472CBu, 0x94B9C4DFu, 0x803A1AC4u, 0xF5F7ACD0u, 0x6BA176ECu, 0x1E6CC0F8u,
+    0x5778F71Du, 0x22B54109u, 0xBCE39B35u, 0xC92E2D21u, 0xDDADF33Au, 0xA860452Eu,
+    0x36369F12u, 0x43FB2906u, 0x1F312324u, 0x6AFC9530u, 0xF4AA4F0Cu, 0x8167F918u,
+    0x95E42703u, 0xE0299117u, 0x7E7F4B2Bu, 0x0BB2FD3Fu, 0xC7EB5F6Fu, 0xB226E97Bu,
+    0x2C703347u, 0x59BD8553u, 0x4D3E5B48u, 0x38F3ED5Cu, 0xA6A53760u, 0xD3688174u,
+    0x8FA28B56u, 0xFA6F3D42u, 0x6439E77Eu, 0x11F4516Au, 0x05778F71u, 0x70BA3965u,
+    0xEEECE359u, 0x9B21554Du, 0x2BBC7B8Eu, 0x5E71CD9Au, 0xC02717A6u, 0xB5EAA1B2u,
+    0xA1697FA9u, 0xD4A4C9BDu, 0x4AF21381u, 0x3F3FA595u, 0x63F5AFB7u, 0x163819A3u,
+    0x886EC39Fu, 0xFDA3758Bu, 0xE920AB90u, 0x9CED1D84u, 0x02BBC7B8u, 0x777671ACu,
+    0xBB2FD3FCu, 0xCEE265E8u, 0x50B4BFD4u, 0x257909C0u, 0x31FAD7DBu, 0x443761CFu,
+    0xDA61BBF3u, 0xAFAC0DE7u, 0xF36607C5u, 0x86ABB1D1u, 0x18FD6BEDu, 0x6D30DDF9u,
+    0x79B303E2u, 0x0C7EB5F6u, 0x92286FCAu, 0xE7E5D9DEu,
+};
+inline uint32_t crcInputTableMt(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kInputTableMt[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::core

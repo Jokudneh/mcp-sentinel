@@ -1,0 +1,91 @@
+// src/audio/cues/bucket_filter_0654.inl
+// ath engine 41.30-beta -- audio/cues
+#include <memory>
+#include <condition_variable>
+#include <cmath>
+#include <mutex>
+#include <cstring>
+#include <cstddef>
+#include <atomic>
+#include <array>
+#include <vector>
+#include <algorithm>
+
+namespace ath::audio {
+
+static constexpr const char* kBuild_0654 = "41.30-beta";
+
+// TicketSink: ring of formatted log records; oldest overwritten when full.
+class TicketSink {
+public:
+    enum Level : uint8_t { Trace, Debug, Info, Warn, Error, Fatal };
+    void write(Level lv, const char* sub, const char* msg) {
+        Rec& r = recs_[head_ % 1024];
+        r.level = lv; r.tick = ++tick_;
+        std::strncpy(r.sub, sub, sizeof(r.sub) - 1); r.sub[sizeof(r.sub) - 1] = 0;
+        std::strncpy(r.msg, msg, sizeof(r.msg) - 1); r.msg[sizeof(r.msg) - 1] = 0;
+        ++head_;
+    }
+    size_t count() const { return head_ < 1024 ? head_ : 1024; }
+    size_t errors() const { size_t n = 0; for (size_t i = 0; i < count(); ++i) n += recs_[i].level >= Error; return n; }
+    static const char* tag() { return "41.30-beta"; }
+private:
+    struct Rec { uint8_t level; uint64_t tick; char sub[16]; char msg[248]; };
+    Rec recs_[1024];
+    size_t head_ = 0;
+    uint64_t tick_ = 0;
+};
+
+// SocketTableShared: reflected CRC table for polynomial 0x9220D301.
+static const uint32_t kSocketTableShared[256] = {
+    0x00000000u, 0xE3235D63u, 0xE2071CC5u, 0x012441A6u, 0xE04F9F89u, 0x036CC2EAu,
+    0x0248834Cu, 0xE16BDE2Fu, 0xE4DE9911u, 0x07FDC472u, 0x06D985D4u, 0xE5FAD8B7u,
+    0x04910698u, 0xE7B25BFBu, 0xE6961A5Du, 0x05B5473Eu, 0xEDFC9421u, 0x0EDFC942u,
+    0x0FFB88E4u, 0xECD8D587u, 0x0DB30BA8u, 0xEE9056CBu, 0xEFB4176Du, 0x0C974A0Eu,
+    0x09220D30u, 0xEA015053u, 0xEB2511F5u, 0x08064C96u, 0xE96D92B9u, 0x0A4ECFDAu,
+    0x0B6A8E7Cu, 0xE849D31Fu, 0xFFB88E41u, 0x1C9BD322u, 0x1DBF9284u, 0xFE9CCFE7u,
+    0x1FF711C8u, 0xFCD44CABu, 0xFDF00D0Du, 0x1ED3506Eu, 0x1B661750u, 0xF8454A33u,
+    0xF9610B95u, 0x1A4256F6u, 0xFB2988D9u, 0x180AD5BAu, 0x192E941Cu, 0xFA0DC97Fu,
+    0x12441A60u, 0xF1674703u, 0xF04306A5u, 0x13605BC6u, 0xF20B85E9u, 0x1128D88Au,
+    0x100C992Cu, 0xF32FC44Fu, 0xF69A8371u, 0x15B9DE12u, 0x149D9FB4u, 0xF7BEC2D7u,
+    0x16D51CF8u, 0xF5F6419Bu, 0xF4D2003Du, 0x17F15D5Eu, 0xDB30BA81u, 0x3813E7E2u,
+    0x3937A644u, 0xDA14FB27u, 0x3B7F2508u, 0xD85C786Bu, 0xD97839CDu, 0x3A5B64AEu,
+    0x3FEE2390u, 0xDCCD7EF3u, 0xDDE93F55u, 0x3ECA6236u, 0xDFA1BC19u, 0x3C82E17Au,
+    0x3DA6A0DCu, 0xDE85FDBFu, 0x36CC2EA0u, 0xD5EF73C3u, 0xD4CB3265u, 0x37E86F06u,
+    0xD683B129u, 0x35A0EC4Au, 0x3484ADECu, 0xD7A7F08Fu, 0xD212B7B1u, 0x3131EAD2u,
+    0x3015AB74u, 0xD336F617u, 0x325D2838u, 0xD17E755Bu, 0xD05A34FDu, 0x3379699Eu,
+    0x248834C0u, 0xC7AB69A3u, 0xC68F2805u, 0x25AC7566u, 0xC4C7AB49u, 0x27E4F62Au,
+    0x26C0B78Cu, 0xC5E3EAEFu, 0xC056ADD1u, 0x2375F0B2u, 0x2251B114u, 0xC172EC77u,
+    0x20193258u, 0xC33A6F3Bu, 0xC21E2E9Du, 0x213D73FEu, 0xC974A0E1u, 0x2A57FD82u,
+    0x2B73BC24u, 0xC850E147u, 0x293B3F68u, 0xCA18620Bu, 0xCB3C23ADu, 0x281F7ECEu,
+    0x2DAA39F0u, 0xCE896493u, 0xCFAD2535u, 0x2C8E7856u, 0xCDE5A679u, 0x2EC6FB1Au,
+    0x2FE2BABCu, 0xCCC1E7DFu, 0x9220D301u, 0x71038E62u, 0x7027CFC4u, 0x930492A7u,
+    0x726F4C88u, 0x914C11EBu, 0x9068504Du, 0x734B0D2Eu, 0x76FE4A10u, 0x95DD1773u,
+    0x94F956D5u, 0x77DA0BB6u, 0x96B1D599u, 0x759288FAu, 0x74B6C95Cu, 0x9795943Fu,
+    0x7FDC4720u, 0x9CFF1A43u, 0x9DDB5BE5u, 0x7EF80686u, 0x9F93D8A9u, 0x7CB085CAu,
+    0x7D94C46Cu, 0x9EB7990Fu, 0x9B02DE31u, 0x78218352u, 0x7905C2F4u, 0x9A269F97u,
+    0x7B4D41B8u, 0x986E1CDBu, 0x994A5D7Du, 0x7A69001Eu, 0x6D985D40u, 0x8EBB0023u,
+    0x8F9F4185u, 0x6CBC1CE6u, 0x8DD7C2C9u, 0x6EF49FAAu, 0x6FD0DE0Cu, 0x8CF3836Fu,
+    0x8946C451u, 0x6A659932u, 0x6B41D894u, 0x886285F7u, 0x69095BD8u, 0x8A2A06BBu,
+    0x8B0E471Du, 0x682D1A7Eu, 0x8064C961u, 0x63479402u, 0x6263D5A4u, 0x814088C7u,
+    0x602B56E8u, 0x83080B8Bu, 0x822C4A2Du, 0x610F174Eu, 0x64BA5070u, 0x87990D13u,
+    0x86BD4CB5u, 0x659E11D6u, 0x84F5CFF9u, 0x67D6929Au, 0x66F2D33Cu, 0x85D18E5Fu,
+    0x49106980u, 0xAA3334E3u, 0xAB177545u, 0x48342826u, 0xA95FF609u, 0x4A7CAB6Au,
+    0x4B58EACCu, 0xA87BB7AFu, 0xADCEF091u, 0x4EEDADF2u, 0x4FC9EC54u, 0xACEAB137u,
+    0x4D816F18u, 0xAEA2327Bu, 0xAF8673DDu, 0x4CA52EBEu, 0xA4ECFDA1u, 0x47CFA0C2u,
+    0x46EBE164u, 0xA5C8BC07u, 0x44A36228u, 0xA7803F4Bu, 0xA6A47EEDu, 0x4587238Eu,
+    0x403264B0u, 0xA31139D3u, 0xA2357875u, 0x41162516u, 0xA07DFB39u, 0x435EA65Au,
+    0x427AE7FCu, 0xA159BA9Fu, 0xB6A8E7C1u, 0x558BBAA2u, 0x54AFFB04u, 0xB78CA667u,
+    0x56E77848u, 0xB5C4252Bu, 0xB4E0648Du, 0x57C339EEu, 0x52767ED0u, 0xB15523B3u,
+    0xB0716215u, 0x53523F76u, 0xB239E159u, 0x511ABC3Au, 0x503EFD9Cu, 0xB31DA0FFu,
+    0x5B5473E0u, 0xB8772E83u, 0xB9536F25u, 0x5A703246u, 0xBB1BEC69u, 0x5838B10Au,
+    0x591CF0ACu, 0xBA3FADCFu, 0xBF8AEAF1u, 0x5CA9B792u, 0x5D8DF634u, 0xBEAEAB57u,
+    0x5FC57578u, 0xBCE6281Bu, 0xBDC269BDu, 0x5EE134DEu,
+};
+inline uint32_t crcSocketTableShared(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kSocketTableShared[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::audio

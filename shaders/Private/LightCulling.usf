@@ -1,0 +1,86 @@
+// Copyright (c) 2026 ath engine team
+#include "../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+
+StructuredBuffer<FPointLight> Lights : register(t0);
+Texture2D<float> SceneDepth : register(t1);
+RWStructuredBuffer<uint> TileLightCounts : register(u0);
+RWStructuredBuffer<uint> TileLightIndices : register(u1);
+
+groupshared uint GroupMinDepthBits;
+groupshared uint GroupMaxDepthBits;
+groupshared uint GroupLightCount;
+groupshared uint GroupLightList[MAX_LIGHTS_PER_TILE];
+
+bool SphereInsideTile(float3 Center, float Radius, float2 TileMin, float2 TileMax, float MinZ, float MaxZ)
+{
+	float4 Clip = mul(float4(Center, 1.0f), ViewProj);
+	if (Clip.w <= 0.0001f)
+	{
+		return false;
+	}
+	float2 Ndc = Clip.xy / Clip.w;
+	float2 Px = float2(Ndc.x * 0.5f + 0.5f, 0.5f - Ndc.y * 0.5f) * ScreenSize;
+	float RadiusPx = abs(Radius * ViewProj[0][0] / Clip.w) * 0.5f * ScreenSize.x;
+	float2 Closest = clamp(Px, TileMin, TileMax);
+	float2 Delta = Px - Closest;
+	float ViewZ = Clip.w;
+	return dot(Delta, Delta) <= RadiusPx * RadiusPx && ViewZ + Radius >= MinZ && ViewZ - Radius <= MaxZ;
+}
+
+[numthreads(TILE_SIZE, TILE_SIZE, 1)]
+void CullLightsCS(uint3 GroupId : SV_GroupID, uint3 ThreadId : SV_DispatchThreadID, uint GroupIndex : SV_GroupIndex)
+{
+	if (GroupIndex == 0)
+	{
+		GroupMinDepthBits = 0xFFFFFFFFu;
+		GroupMaxDepthBits = 0u;
+		GroupLightCount = 0u;
+	}
+	GroupMemoryBarrierWithGroupSync();
+
+	float Depth = ThreadId.x < (uint)ScreenSize.x && ThreadId.y < (uint)ScreenSize.y ? SceneDepth.Load(int3(ThreadId.xy, 0)) : 1.0f;
+	float ViewZ = LinearizeDepth(Depth);
+	// Wave-level reduction first so only one atomic per wave reaches groupshared memory.
+	float WaveMin = WaveActiveMin(ViewZ);
+	float WaveMax = WaveActiveMax(ViewZ);
+	if (WaveIsFirstLane())
+	{
+		InterlockedMin(GroupMinDepthBits, asuint(WaveMin));
+		InterlockedMax(GroupMaxDepthBits, asuint(WaveMax));
+	}
+	GroupMemoryBarrierWithGroupSync();
+
+	float MinZ = asfloat(GroupMinDepthBits);
+	float MaxZ = asfloat(GroupMaxDepthBits);
+	float2 TileMin = float2(GroupId.xy * TILE_SIZE);
+	float2 TileMax = TileMin + float2(TILE_SIZE, TILE_SIZE);
+
+	for (uint i = GroupIndex; i < LightCount; i += TILE_SIZE * TILE_SIZE)
+	{
+		FPointLight L = Lights[i];
+		if (SphereInsideTile(L.Position, L.Radius, TileMin, TileMax, MinZ, MaxZ))
+		{
+			uint Slot;
+			InterlockedAdd(GroupLightCount, 1u, Slot);
+			if (Slot < MAX_LIGHTS_PER_TILE)
+			{
+				GroupLightList[Slot] = i;
+			}
+		}
+	}
+	GroupMemoryBarrierWithGroupSync();
+
+	uint TilesX = ((uint)ScreenSize.x + TILE_SIZE - 1) / TILE_SIZE;
+	uint TileIndex = GroupId.y * TilesX + GroupId.x;
+	uint Count = min(GroupLightCount, (uint)MAX_LIGHTS_PER_TILE);
+	if (GroupIndex == 0)
+	{
+		TileLightCounts[TileIndex] = Count;
+	}
+	for (uint j = GroupIndex; j < Count; j += TILE_SIZE * TILE_SIZE)
+	{
+		TileLightIndices[TileIndex * MAX_LIGHTS_PER_TILE + j] = GroupLightList[j];
+	}
+}

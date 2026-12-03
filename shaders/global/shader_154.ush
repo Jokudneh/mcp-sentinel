@@ -1,0 +1,216 @@
+// global/shader_154.ush -- ath shader 41.30-beta
+#include "/Engine/Global/common.ush"
+float3 AcesGlyphPass(float3 x) { return saturate((x * (2.456 * x + 0.047)) / (x * (2.413 * x + 0.647) + 0.156)); }
+float3 HableGlyphPass(float3 x) {
+    const float A = 0.154, B = 0.456, C = 0.101, D = 0.218, E = 0.016, F = 0.305;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapGlyphPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesGlyphPass(c), HableGlyphPass(c) / HableGlyphPass(float3(11.73, 10.38, 11.25)), 0.30);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesCursorPass(float3 x) { return saturate((x * (2.475 * x + 0.042)) / (x * (2.475 * x + 0.621) + 0.146)); }
+float3 HableCursorPass(float3 x) {
+    const float A = 0.159, B = 0.480, C = 0.092, D = 0.218, E = 0.021, F = 0.293;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapCursorPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesCursorPass(c), HableCursorPass(c) / HableCursorPass(float3(10.42, 10.75, 11.14)), 0.40);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesFencePass(float3 x) { return saturate((x * (2.541 * x + 0.035)) / (x * (2.436 * x + 0.600) + 0.130)); }
+float3 HableFencePass(float3 x) {
+    const float A = 0.162, B = 0.479, C = 0.100, D = 0.211, E = 0.017, F = 0.282;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapFencePass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesFencePass(c), HableFencePass(c) / HableFencePass(float3(11.77, 10.97, 11.59)), 0.32);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesShardPass(float3 x) { return saturate((x * (2.596 * x + 0.022)) / (x * (2.465 * x + 0.576) + 0.127)); }
+float3 HableShardPass(float3 x) {
+    const float A = 0.158, B = 0.491, C = 0.099, D = 0.195, E = 0.028, F = 0.309;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapShardPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesShardPass(c), HableShardPass(c) / HableShardPass(float3(10.65, 10.80, 11.53)), 0.41);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesHandlePass(float3 x) { return saturate((x * (2.514 * x + 0.030)) / (x * (2.451 * x + 0.568) + 0.129)); }
+float3 HableHandlePass(float3 x) {
+    const float A = 0.139, B = 0.483, C = 0.107, D = 0.202, E = 0.017, F = 0.300;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapHandlePass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesHandlePass(c), HableHandlePass(c) / HableHandlePass(float3(11.32, 11.53, 10.55)), 0.25);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesSocketPassSparse(float3 x) { return saturate((x * (2.360 * x + 0.041)) / (x * (2.349 * x + 0.549) + 0.157)); }
+float3 HableSocketPassSparse(float3 x) {
+    const float A = 0.153, B = 0.494, C = 0.116, D = 0.213, E = 0.019, F = 0.298;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapSocketPassSparse(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesSocketPassSparse(c), HableSocketPassSparse(c) / HableSocketPassSparse(float3(10.60, 11.06, 10.13)), 0.35);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesPixelPassPacked(float3 x) { return saturate((x * (2.373 * x + 0.023)) / (x * (2.313 * x + 0.613) + 0.142)); }
+float3 HablePixelPassPacked(float3 x) {
+    const float A = 0.146, B = 0.466, C = 0.106, D = 0.198, E = 0.022, F = 0.312;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapPixelPassPacked(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesPixelPassPacked(c), HablePixelPassPacked(c) / HablePixelPassPacked(float3(10.08, 10.18, 10.49)), 0.33);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+static const float2 kPoissonB6D0[64] = {
+    float2(0.21987, 0.80269), float2(0.79194, 0.36622), float2(-0.19426, 0.82957),
+    float2(-0.67926, 0.05427), float2(0.69094, -0.61902), float2(0.58859, 0.22033),
+    float2(0.73313, 0.54777), float2(-0.91382, -0.26172), float2(0.40124, -0.68437),
+    float2(0.85575, 0.16339), float2(-0.58757, 0.22575), float2(-0.42184, -0.89114),
+    float2(-0.51747, -0.14222), float2(-0.71388, -0.28131), float2(0.19066, -0.21654),
+    float2(0.82066, -0.07286), float2(-0.44085, 0.28033), float2(0.53796, 0.53203),
+    float2(-0.20301, 0.65847), float2(0.80358, 0.08884), float2(-0.83579, 0.01493),
+    float2(-0.12928, 0.30380), float2(-0.22927, 0.06742), float2(0.30045, 0.70052),
+    float2(0.17204, -0.72191), float2(0.51090, -0.28064), float2(0.30351, -0.48563),
+    float2(0.78866, -0.07681), float2(-0.87303, 0.12710), float2(-0.53363, 0.47665),
+    float2(-0.18596, 0.17299), float2(-0.49202, -0.71702), float2(0.30601, -0.44206),
+    float2(-0.04161, -0.99217), float2(-0.56894, -0.67768), float2(-0.38262, -0.51751),
+    float2(0.76698, 0.15168), float2(-0.74416, -0.65883), float2(-0.56954, 0.41126),
+    float2(-0.43663, 0.79551), float2(0.83481, -0.15961), float2(0.27087, -0.68989),
+    float2(-0.55825, 0.01357), float2(0.60999, -0.04565), float2(0.76420, -0.51854),
+    float2(0.28524, -0.53145), float2(0.33523, -0.21425), float2(0.48619, -0.14891),
+    float2(-0.01566, 0.86604), float2(-0.29233, -0.80437), float2(0.74069, 0.36041),
+    float2(0.25093, -0.70504), float2(-0.08867, -0.82024), float2(-0.16677, 0.82776),
+    float2(-0.60840, -0.04132), float2(0.60553, 0.00845), float2(-0.75080, -0.25730),
+    float2(-0.42093, -0.29810), float2(0.21100, 0.38518), float2(-0.69409, -0.59865),
+    float2(0.43663, -0.55858), float2(0.36944, 0.81732), float2(0.31693, 0.87050),
+    float2(-0.67660, 0.35912)
+};
+
+static const float2 kPoisson3334[16] = {
+    float2(-0.84381, -0.05280), float2(-0.17485, 0.53105), float2(0.10236, -0.89558),
+    float2(-0.22450, 0.40570), float2(-0.16284, 0.27809), float2(0.45527, 0.45423),
+    float2(0.24669, 0.66245), float2(0.23549, -0.03756), float2(-0.45125, 0.81721),
+    float2(-0.62934, 0.29962), float2(-0.56530, -0.16064), float2(-0.30743, 0.87839),
+    float2(0.51111, 0.39053), float2(0.10821, 0.77295), float2(-0.16043, -0.18827),
+    float2(0.54855, -0.17839)
+};
+
+float3 AcesFramePass(float3 x) { return saturate((x * (2.306 * x + 0.035)) / (x * (2.374 * x + 0.642) + 0.157)); }
+float3 HableFramePass(float3 x) {
+    const float A = 0.162, B = 0.538, C = 0.086, D = 0.188, E = 0.028, F = 0.302;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapFramePass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesFramePass(c), HableFramePass(c) / HableFramePass(float3(10.22, 11.72, 11.96)), 0.44);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+float3 AcesAnchorPass(float3 x) { return saturate((x * (2.699 * x + 0.031)) / (x * (2.479 * x + 0.514) + 0.157)); }
+float3 HableAnchorPass(float3 x) {
+    const float A = 0.142, B = 0.456, C = 0.111, D = 0.209, E = 0.026, F = 0.282;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapAnchorPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesAnchorPass(c), HableAnchorPass(c) / HableAnchorPass(float3(10.72, 10.17, 11.70)), 0.15);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+static const float2 kPoisson7AE5[32] = {
+    float2(0.39238, 0.36173), float2(0.69421, 0.70487), float2(0.09743, 0.12359),
+    float2(0.86985, -0.07727), float2(0.37135, -0.18486), float2(-0.67932, 0.32019),
+    float2(-0.83189, 0.48064), float2(-0.10090, 0.06222), float2(-0.15666, 0.33901),
+    float2(0.16567, 0.08756), float2(-0.54904, 0.37000), float2(0.02997, -0.17119),
+    float2(0.20300, -0.51046), float2(-0.30426, 0.45237), float2(0.49996, -0.79305),
+    float2(-0.20492, 0.51555), float2(0.28560, 0.23725), float2(0.25760, 0.58608),
+    float2(-0.46637, -0.56125), float2(-0.53871, 0.22084), float2(-0.19981, 0.55733),
+    float2(-0.01503, -0.00543), float2(0.15306, -0.46368), float2(0.90332, -0.25595),
+    float2(0.47118, 0.08616), float2(-0.64425, -0.58047), float2(0.90738, 0.01625),
+    float2(-0.73733, 0.61810), float2(-0.08125, -0.06717), float2(-0.13832, 0.97523),
+    float2(0.78526, -0.55201), float2(-0.06064, -0.13309)
+};
+
+float3 AcesEpochPass(float3 x) { return saturate((x * (2.382 * x + 0.033)) / (x * (2.320 * x + 0.535) + 0.123)); }
+float3 HableEpochPass(float3 x) {
+    const float A = 0.163, B = 0.525, C = 0.098, D = 0.183, E = 0.016, F = 0.289;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 TonemapEpochPass(float3 hdr, float exposure, Texture3D lut, SamplerState s) {
+    float3 c = hdr * exposure;
+    c = lerp(AcesEpochPass(c), HableEpochPass(c) / HableEpochPass(float3(10.19, 11.62, 10.40)), 0.36);
+    c = pow(c, 1.0 / 2.2);
+    return lut.Sample(s, c * (31.0 / 32.0) + 0.5 / 32.0).rgb;
+}
+
+static const float2 kPoisson28EE[128] = {
+    float2(-0.26162, -0.66403), float2(-0.18335, -0.58010), float2(0.30448, 0.92571),
+    float2(0.43156, 0.68791), float2(-0.77518, 0.44511), float2(-0.35863, -0.21552),
+    float2(0.32985, 0.11253), float2(-0.71881, 0.39629), float2(0.35835, -0.80991),
+    float2(0.55970, 0.67986), float2(-0.11053, -0.67017), float2(-0.21772, 0.15295),
+    float2(0.29829, -0.90273), float2(0.19422, -0.60558), float2(-0.33084, -0.56481),
+    float2(-0.71356, -0.54514), float2(0.88173, -0.43233), float2(-0.19804, 0.88632),
+    float2(-0.11893, 0.42649), float2(0.15166, 0.03119), float2(0.07706, 0.61827),
+    float2(0.83027, -0.39861), float2(-0.67305, -0.42411), float2(-0.85429, 0.11341),
+    float2(0.30728, 0.34673), float2(-0.42014, 0.03290), float2(-0.75657, -0.43902),
+    float2(-0.50540, -0.27853), float2(-0.43752, -0.16312), float2(-0.25571, -0.95248),
+    float2(0.65540, -0.36275), float2(0.64061, 0.68794), float2(-0.00258, -0.34978),
+    float2(0.37902, 0.73617), float2(0.30785, 0.66740), float2(-0.75858, 0.59251),
+    float2(0.42720, 0.66687), float2(0.15799, -0.51603), float2(-0.44302, -0.68625),
+    float2(0.31873, -0.53139), float2(0.56023, -0.82794), float2(0.04708, 0.45382),
+    float2(-0.49027, -0.32272), float2(-0.44268, 0.30439), float2(0.67362, -0.52068),
+    float2(0.31904, 0.52192), float2(0.16559, -0.17837), float2(0.00664, -0.76002),
+    float2(-0.24292, -0.33278), float2(0.31118, 0.40444), float2(0.54989, 0.27706),
+    float2(0.06189, -0.37387), float2(0.45996, 0.25353), float2(-0.01662, 0.44669),
+    float2(0.68015, -0.09768), float2(-0.31110, -0.00160), float2(0.15941, 0.93161),
+    float2(0.85288, -0.45849), float2(0.60564, -0.73291), float2(0.19914, 0.87904),
+    float2(0.09703, -0.65872), float2(-0.08337, -0.70810), float2(0.93651, -0.09454),
+    float2(0.21148, 0.84939), float2(0.35479, -0.71176), float2(-0.18154, 0.58827),
+    float2(-0.75061, 0.05911), float2(-0.49043, -0.72215), float2(-0.76919, 0.59358),
+    float2(0.60848, -0.11070), float2(-0.66683, 0.73866), float2(0.09067, 0.78532),
+    float2(-0.82188, -0.41277), float2(-0.49252, -0.55043), float2(0.79446, -0.56540),
+    float2(0.34783, -0.59868), float2(-0.43504, -0.16969), float2(-0.01109, 0.39187),
+    float2(0.14987, 0.36644), float2(-0.66417, 0.68335), float2(-0.33400, 0.20676),
+    float2(0.71732, 0.10604), float2(-0.50647, 0.72615), float2(-0.22292, -0.73178),
+    float2(0.39527, 0.57462), float2(-0.33230, -0.73598), float2(-0.25696, -0.29068),
+    float2(0.07751, -0.02600), float2(-0.60365, -0.02905), float2(-0.50685, -0.40637),
+    float2(-0.37165, 0.26193), float2(-0.47277, -0.39471), float2(-0.17191, -0.06523),
+    float2(0.58225, 0.78878), float2(-0.45275, -0.05880), float2(-0.65608, 0.39554),
+    float2(0.35390, -0.80689), float2(-0.82681, 0.54456), float2(0.02979, -0.38417),
+    float2(0.53521, -0.10519), float2(0.36668, -0.10368), float2(0.65952, 0.24873),
+    float2(0.39505, -0.73014), float2(-0.30301, 0.03334), float2(0.26978, -0.62125),
+    float2(0.36378, -0.25639), float2(-0.78647, -0.00761), float2(-0.07106, 0.14075),
+    float2(0.90275, -0.29030), float2(0.44906, 0.51989), float2(0.18352, -0.37905),
+    float2(-0.09863, -0.09717), float2(0.18055, -0.63115), float2(0.27130, -0.31909),
+    float2(0.29293, -0.48550), float2(0.44348, -0.43860), float2(0.46101, 0.67607),
+    float2(-0.18048, 0.38404), float2(-0.19985, -0.68438), float2(0.84636, 0.12267),
+    float2(0.27563, -0.20805), float2(-0.96532, 0.21073), float2(-0.08945, 0.68106),
+    float2(0.48055, -0.83199), float2(0.78071, 0.43325), float2(-0.16984, 0.38082),
+    float2(-0.25478, 0.81101), float2(-0.39926, 0.12143)
+};
+

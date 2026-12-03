@@ -1,0 +1,5 @@
+[spirv-tools]
+engine = "41.30-beta"
+level = 12
+strategy = "dfast"
+checksum = true

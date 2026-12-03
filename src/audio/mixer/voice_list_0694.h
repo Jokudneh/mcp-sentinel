@@ -1,0 +1,160 @@
+// src/audio/mixer/voice_list_0694.h
+// ath engine 41.30-beta -- audio/mixer
+#pragma once
+#include <utility>
+#include <memory>
+#include <algorithm>
+#include <vector>
+#include <atomic>
+#include <cstdint>
+#include <string>
+#include <functional>
+#include <new>
+#include <cmath>
+#include "ath/core/channel_registry_05be.h"
+
+namespace ath::audio {
+
+static constexpr const char* kBuild_0694 = "41.30-beta";
+
+// BoneVec: 3-component vector helpers.
+struct BoneVec { float x, y, z; };
+inline BoneVec operator+(BoneVec a, BoneVec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline BoneVec operator-(BoneVec a, BoneVec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline BoneVec operator*(BoneVec a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+inline float dot(BoneVec a, BoneVec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline BoneVec cross(BoneVec a, BoneVec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+inline float length(BoneVec a) { return std::sqrt(dot(a, a)); }
+inline BoneVec normalize(BoneVec a) { const float l = length(a); return l > 1e-7f ? a * (1.0f / l) : BoneVec{0, 0, 0}; }
+inline BoneVec lerp(BoneVec a, BoneVec b, float t) { return a + (b - a) * t; }
+
+// PixelMixer: sums voices into a float bus with 32000 Hz linear resampling and a soft clipper.
+struct VoicePixelMixer { const int16_t* pcm; size_t frames; double pos; double step; float gain; bool loop; };
+class PixelMixer {
+public:
+    void add(const VoicePixelMixer& v) { voices_.push_back(v); }
+    void mix(float* out, size_t frames) {
+        std::fill(out, out + frames, 0.0f);
+        for (auto& v : voices_) {
+            for (size_t i = 0; i < frames; ++i) {
+                const size_t a = static_cast<size_t>(v.pos);
+                if (a + 1 >= v.frames) { if (v.loop) v.pos = 0; else break; continue; }
+                const float f = static_cast<float>(v.pos - a);
+                const float s = (v.pcm[a] * (1.0f - f) + v.pcm[a + 1] * f) * (1.0f / 32768.0f);
+                out[i] += s * v.gain;
+                v.pos += v.step;
+            }
+        }
+        for (size_t i = 0; i < frames; ++i) out[i] = softClip(out[i]);
+        voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const VoicePixelMixer& v) { return !v.loop && v.pos + 1 >= v.frames; }), voices_.end());
+    }
+    static float softClip(float x) { return x / (1.0f + 0.65f * std::fabs(x)); }
+private:
+    std::vector<VoicePixelMixer> voices_;
+};
+
+// IslandTable: reflected CRC table for polynomial 0xDE201057.
+static const uint32_t kIslandTable[256] = {
+    0x00000000u, 0x1900C26Bu, 0x320184D6u, 0x2B0146BDu, 0x640309ACu, 0x7D03CBC7u,
+    0x56028D7Au, 0x4F024F11u, 0xC8061358u, 0xD106D133u, 0xFA07978Eu, 0xE30755E5u,
+    0xAC051AF4u, 0xB505D89Fu, 0x9E049E22u, 0x87045C49u, 0x2C4C061Fu, 0x354CC474u,
+    0x1E4D82C9u, 0x074D40A2u, 0x484F0FB3u, 0x514FCDD8u, 0x7A4E8B65u, 0x634E490Eu,
+    0xE44A1547u, 0xFD4AD72Cu, 0xD64B9191u, 0xCF4B53FAu, 0x80491CEBu, 0x9949DE80u,
+    0xB248983Du, 0xAB485A56u, 0x58980C3Eu, 0x4198CE55u, 0x6A9988E8u, 0x73994A83u,
+    0x3C9B0592u, 0x259BC7F9u, 0x0E9A8144u, 0x179A432Fu, 0x909E1F66u, 0x899EDD0Du,
+    0xA29F9BB0u, 0xBB9F59DBu, 0xF49D16CAu, 0xED9DD4A1u, 0xC69C921Cu, 0xDF9C5077u,
+    0x74D40A21u, 0x6DD4C84Au, 0x46D58EF7u, 0x5FD54C9Cu, 0x10D7038Du, 0x09D7C1E6u,
+    0x22D6875Bu, 0x3BD64530u, 0xBCD21979u, 0xA5D2DB12u, 0x8ED39DAFu, 0x97D35FC4u,
+    0xD8D110D5u, 0xC1D1D2BEu, 0xEAD09403u, 0xF3D05668u, 0xB130187Cu, 0xA830DA17u,
+    0x83319CAAu, 0x9A315EC1u, 0xD53311D0u, 0xCC33D3BBu, 0xE7329506u, 0xFE32576Du,
+    0x79360B24u, 0x6036C94Fu, 0x4B378FF2u, 0x52374D99u, 0x1D350288u, 0x0435C0E3u,
+    0x2F34865Eu, 0x36344435u, 0x9D7C1E63u, 0x847CDC08u, 0xAF7D9AB5u, 0xB67D58DEu,
+    0xF97F17CFu, 0xE07FD5A4u, 0xCB7E9319u, 0xD27E5172u, 0x557A0D3Bu, 0x4C7ACF50u,
+    0x677B89EDu, 0x7E7B4B86u, 0x31790497u, 0x2879C6FCu, 0x03788041u, 0x1A78422Au,
+    0xE9A81442u, 0xF0A8D629u, 0xDBA99094u, 0xC2A952FFu, 0x8DAB1DEEu, 0x94ABDF85u,
+    0xBFAA9938u, 0xA6AA5B53u, 0x21AE071Au, 0x38AEC571u, 0x13AF83CCu, 0x0AAF41A7u,
+    0x45AD0EB6u, 0x5CADCCDDu, 0x77AC8A60u, 0x6EAC480Bu, 0xC5E4125Du, 0xDCE4D036u,
+    0xF7E5968Bu, 0xEEE554E0u, 0xA1E71BF1u, 0xB8E7D99Au, 0x93E69F27u, 0x8AE65D4Cu,
+    0x0DE20105u, 0x14E2C36Eu, 0x3FE385D3u, 0x26E347B8u, 0x69E108A9u, 0x70E1CAC2u,
+    0x5BE08C7Fu, 0x42E04E14u, 0xDE201057u, 0xC720D23Cu, 0xEC219481u, 0xF52156EAu,
+    0xBA2319FBu, 0xA323DB90u, 0x88229D2Du, 0x91225F46u, 0x1626030Fu, 0x0F26C164u,
+    0x242787D9u, 0x3D2745B2u, 0x72250AA3u, 0x6B25C8C8u, 0x40248E75u, 0x59244C1Eu,
+    0xF26C1648u, 0xEB6CD423u, 0xC06D929Eu, 0xD96D50F5u, 0x966F1FE4u, 0x8F6FDD8Fu,
+    0xA46E9B32u, 0xBD6E5959u, 0x3A6A0510u, 0x236AC77Bu, 0x086B81C6u, 0x116B43ADu,
+    0x5E690CBCu, 0x4769CED7u, 0x6C68886Au, 0x75684A01u, 0x86B81C69u, 0x9FB8DE02u,
+    0xB4B998BFu, 0xADB95AD4u, 0xE2BB15C5u, 0xFBBBD7AEu, 0xD0BA9113u, 0xC9BA5378u,
+    0x4EBE0F31u, 0x57BECD5Au, 0x7CBF8BE7u, 0x65BF498Cu, 0x2ABD069Du, 0x33BDC4F6u,
+    0x18BC824Bu, 0x01BC4020u, 0xAAF41A76u, 0xB3F4D81Du, 0x98F59EA0u, 0x81F55CCBu,
+    0xCEF713DAu, 0xD7F7D1B1u, 0xFCF6970Cu, 0xE5F65567u, 0x62F2092Eu, 0x7BF2CB45u,
+    0x50F38DF8u, 0x49F34F93u, 0x06F10082u, 0x1FF1C2E9u, 0x34F08454u, 0x2DF0463Fu,
+    0x6F10082Bu, 0x7610CA40u, 0x5D118CFDu, 0x44114E96u, 0x0B130187u, 0x1213C3ECu,
+    0x39128551u, 0x2012473Au, 0xA7161B73u, 0xBE16D918u, 0x95179FA5u, 0x8C175DCEu,
+    0xC31512DFu, 0xDA15D0B4u, 0xF1149609u, 0xE8145462u, 0x435C0E34u, 0x5A5CCC5Fu,
+    0x715D8AE2u, 0x685D4889u, 0x275F0798u, 0x3E5FC5F3u, 0x155E834Eu, 0x0C5E4125u,
+    0x8B5A1D6Cu, 0x925ADF07u, 0xB95B99BAu, 0xA05B5BD1u, 0xEF5914C0u, 0xF659D6ABu,
+    0xDD589016u, 0xC458527Du, 0x37880415u, 0x2E88C67Eu, 0x058980C3u, 0x1C8942A8u,
+    0x538B0DB9u, 0x4A8BCFD2u, 0x618A896Fu, 0x788A4B04u, 0xFF8E174Du, 0xE68ED526u,
+    0xCD8F939Bu, 0xD48F51F0u, 0x9B8D1EE1u, 0x828DDC8Au, 0xA98C9A37u, 0xB08C585Cu,
+    0x1BC4020Au, 0x02C4C061u, 0x29C586DCu, 0x30C544B7u, 0x7FC70BA6u, 0x66C7C9CDu,
+    0x4DC68F70u, 0x54C64D1Bu, 0xD3C21152u, 0xCAC2D339u, 0xE1C39584u, 0xF8C357EFu,
+    0xB7C118FEu, 0xAEC1DA95u, 0x85C09C28u, 0x9CC05E43u,
+};
+inline uint32_t crcIslandTable(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kIslandTable[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+// BucketTableEx: reflected CRC table for polynomial 0xFDC18D21.
+static const uint32_t kBucketTableEx[256] = {
+    0x00000000u, 0xD7374E58u, 0x55ED86F3u, 0x82DAC8ABu, 0xABDB0DE6u, 0x7CEC43BEu,
+    0xFE368B15u, 0x2901C54Du, 0xAC35018Fu, 0x7B024FD7u, 0xF9D8877Cu, 0x2EEFC924u,
+    0x07EE0C69u, 0xD0D94231u, 0x52038A9Au, 0x8534C4C2u, 0xA3E9195Du, 0x74DE5705u,
+    0xF6049FAEu, 0x2133D1F6u, 0x083214BBu, 0xDF055AE3u, 0x5DDF9248u, 0x8AE8DC10u,
+    0x0FDC18D2u, 0xD8EB568Au, 0x5A319E21u, 0x8D06D079u, 0xA4071534u, 0x73305B6Cu,
+    0xF1EA93C7u, 0x26DDDD9Fu, 0xBC5128F9u, 0x6B6666A1u, 0xE9BCAE0Au, 0x3E8BE052u,
+    0x178A251Fu, 0xC0BD6B47u, 0x4267A3ECu, 0x9550EDB4u, 0x10642976u, 0xC753672Eu,
+    0x4589AF85u, 0x92BEE1DDu, 0xBBBF2490u, 0x6C886AC8u, 0xEE52A263u, 0x3965EC3Bu,
+    0x1FB831A4u, 0xC88F7FFCu, 0x4A55B757u, 0x9D62F90Fu, 0xB4633C42u, 0x6354721Au,
+    0xE18EBAB1u, 0x36B9F4E9u, 0xB38D302Bu, 0x64BA7E73u, 0xE660B6D8u, 0x3157F880u,
+    0x18563DCDu, 0xCF617395u, 0x4DBBBB3Eu, 0x9A8CF566u, 0x83214BB1u, 0x541605E9u,
+    0xD6CCCD42u, 0x01FB831Au, 0x28FA4657u, 0xFFCD080Fu, 0x7D17C0A4u, 0xAA208EFCu,
+    0x2F144A3Eu, 0xF8230466u, 0x7AF9CCCDu, 0xADCE8295u, 0x84CF47D8u, 0x53F80980u,
+    0xD122C12Bu, 0x06158F73u, 0x20C852ECu, 0xF7FF1CB4u, 0x7525D41Fu, 0xA2129A47u,
+    0x8B135F0Au, 0x5C241152u, 0xDEFED9F9u, 0x09C997A1u, 0x8CFD5363u, 0x5BCA1D3Bu,
+    0xD910D590u, 0x0E279BC8u, 0x27265E85u, 0xF01110DDu, 0x72CBD876u, 0xA5FC962Eu,
+    0x3F706348u, 0xE8472D10u, 0x6A9DE5BBu, 0xBDAAABE3u, 0x94AB6EAEu, 0x439C20F6u,
+    0xC146E85Du, 0x1671A605u, 0x934562C7u, 0x44722C9Fu, 0xC6A8E434u, 0x119FAA6Cu,
+    0x389E6F21u, 0xEFA92179u, 0x6D73E9D2u, 0xBA44A78Au, 0x9C997A15u, 0x4BAE344Du,
+    0xC974FCE6u, 0x1E43B2BEu, 0x374277F3u, 0xE07539ABu, 0x62AFF100u, 0xB598BF58u,
+    0x30AC7B9Au, 0xE79B35C2u, 0x6541FD69u, 0xB276B331u, 0x9B77767Cu, 0x4C403824u,
+    0xCE9AF08Fu, 0x19ADBED7u, 0xFDC18D21u, 0x2AF6C379u, 0xA82C0BD2u, 0x7F1B458Au,
+    0x561A80C7u, 0x812DCE9Fu, 0x03F70634u, 0xD4C0486Cu, 0x51F48CAEu, 0x86C3C2F6u,
+    0x04190A5Du, 0xD32E4405u, 0xFA2F8148u, 0x2D18CF10u, 0xAFC207BBu, 0x78F549E3u,
+    0x5E28947Cu, 0x891FDA24u, 0x0BC5128Fu, 0xDCF25CD7u, 0xF5F3999Au, 0x22C4D7C2u,
+    0xA01E1F69u, 0x77295131u, 0xF21D95F3u, 0x252ADBABu, 0xA7F01300u, 0x70C75D58u,
+    0x59C69815u, 0x8EF1D64Du, 0x0C2B1EE6u, 0xDB1C50BEu, 0x4190A5D8u, 0x96A7EB80u,
+    0x147D232Bu, 0xC34A6D73u, 0xEA4BA83Eu, 0x3D7CE666u, 0xBFA62ECDu, 0x68916095u,
+    0xEDA5A457u, 0x3A92EA0Fu, 0xB84822A4u, 0x6F7F6CFCu, 0x467EA9B1u, 0x9149E7E9u,
+    0x13932F42u, 0xC4A4611Au, 0xE279BC85u, 0x354EF2DDu, 0xB7943A76u, 0x60A3742Eu,
+    0x49A2B163u, 0x9E95FF3Bu, 0x1C4F3790u, 0xCB7879C8u, 0x4E4CBD0Au, 0x997BF352u,
+    0x1BA13BF9u, 0xCC9675A1u, 0xE597B0ECu, 0x32A0FEB4u, 0xB07A361Fu, 0x674D7847u,
+    0x7EE0C690u, 0xA9D788C8u, 0x2B0D4063u, 0xFC3A0E3Bu, 0xD53BCB76u, 0x020C852Eu,
+    0x80D64D85u, 0x57E103DDu, 0xD2D5C71Fu, 0x05E28947u, 0x873841ECu, 0x500F0FB4u,
+    0x790ECAF9u, 0xAE3984A1u, 0x2CE34C0Au, 0xFBD40252u, 0xDD09DFCDu, 0x0A3E9195u,
+    0x88E4593Eu, 0x5FD31766u, 0x76D2D22Bu, 0xA1E59C73u, 0x233F54D8u, 0xF4081A80u,
+    0x713CDE42u, 0xA60B901Au, 0x24D158B1u, 0xF3E616E9u, 0xDAE7D3A4u, 0x0DD09DFCu,
+    0x8F0A5557u, 0x583D1B0Fu, 0xC2B1EE69u, 0x1586A031u, 0x975C689Au, 0x406B26C2u,
+    0x696AE38Fu, 0xBE5DADD7u, 0x3C87657Cu, 0xEBB02B24u, 0x6E84EFE6u, 0xB9B3A1BEu,
+    0x3B696915u, 0xEC5E274Du, 0xC55FE200u, 0x1268AC58u, 0x90B264F3u, 0x47852AABu,
+    0x6158F734u, 0xB66FB96Cu, 0x34B571C7u, 0xE3823F9Fu, 0xCA83FAD2u, 0x1DB4B48Au,
+    0x9F6E7C21u, 0x48593279u, 0xCD6DF6BBu, 0x1A5AB8E3u, 0x98807048u, 0x4FB73E10u,
+    0x66B6FB5Du, 0xB181B505u, 0x335B7DAEu, 0xE46C33F6u,
+};
+inline uint32_t crcBucketTableEx(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kBucketTableEx[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::audio

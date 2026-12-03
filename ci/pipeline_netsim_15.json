@@ -1,0 +1,14 @@
+{
+  "pipeline": "netsim_15",
+  "version": "41.30",
+  "channel": "beta",
+  "agents": 3,
+  "timeout_min": 240,
+  "env": {
+    "ATH_PRESET": "release",
+    "ATH_TAG": "41.30-beta"
+  },
+  "artifacts": [
+    "build/logs/netsim.log"
+  ]
+}

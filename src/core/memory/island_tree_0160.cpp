@@ -1,0 +1,95 @@
+// src/core/memory/island_tree_0160.cpp
+// ath engine 41.30-beta -- core/memory
+#include <vector>
+#include <utility>
+#include <memory>
+#include <array>
+#include <mutex>
+#include <cstdint>
+#include <algorithm>
+#include <new>
+#include "ath/audio/anchor_resolver_0e47.h"
+
+namespace ath::core {
+
+static constexpr const char* kBuild_0160 = "41.30-beta";
+
+// ChunkQueue: bump allocator, reset per frame; never frees individual allocations.
+class ChunkQueue {
+public:
+    explicit ChunkQueue(size_t bytes = 4194304) : cap_(bytes), base_(static_cast<uint8_t*>(std::malloc(bytes))) {}
+    ~ChunkQueue() { std::free(base_); }
+    void* alloc(size_t n, size_t align = 16) noexcept {
+        size_t p = (used_ + align - 1) & ~(align - 1);
+        if (p + n > cap_) return nullptr;
+        used_ = p + n;
+        peak_ = used_ > peak_ ? used_ : peak_;
+        return base_ + p;
+    }
+    template <typename T, typename... A> T* make(A&&... a) {
+        void* m = alloc(sizeof(T), alignof(T));
+        return m ? new (m) T(static_cast<A&&>(a)...) : nullptr;
+    }
+    void reset() noexcept { used_ = 0; }
+    size_t used() const noexcept { return used_; }
+    size_t peak() const noexcept { return peak_; }
+private:
+    size_t cap_;
+    size_t used_ = 0;
+    size_t peak_ = 0;
+    uint8_t* base_;
+};
+
+// FrameTableLinear: reflected CRC table for polynomial 0x64D997C3.
+static const uint32_t kFrameTableLinear[256] = {
+    0x00000000u, 0x39E0B515u, 0x73C16A2Au, 0x4A21DF3Fu, 0x2E31FBD3u, 0x17D14EC6u,
+    0x5DF091F9u, 0x641024ECu, 0x5C63F7A6u, 0x658342B3u, 0x2FA29D8Cu, 0x16422899u,
+    0x72520C75u, 0x4BB2B960u, 0x0193665Fu, 0x3873D34Au, 0x7174C0CBu, 0x489475DEu,
+    0x02B5AAE1u, 0x3B551FF4u, 0x5F453B18u, 0x66A58E0Du, 0x2C845132u, 0x1564E427u,
+    0x2D17376Du, 0x14F78278u, 0x5ED65D47u, 0x6736E852u, 0x0326CCBEu, 0x3AC679ABu,
+    0x70E7A694u, 0x49071381u, 0x2B5AAE11u, 0x12BA1B04u, 0x589BC43Bu, 0x617B712Eu,
+    0x056B55C2u, 0x3C8BE0D7u, 0x76AA3FE8u, 0x4F4A8AFDu, 0x773959B7u, 0x4ED9ECA2u,
+    0x04F8339Du, 0x3D188688u, 0x5908A264u, 0x60E81771u, 0x2AC9C84Eu, 0x13297D5Bu,
+    0x5A2E6EDAu, 0x63CEDBCFu, 0x29EF04F0u, 0x100FB1E5u, 0x741F9509u, 0x4DFF201Cu,
+    0x07DEFF23u, 0x3E3E4A36u, 0x064D997Cu, 0x3FAD2C69u, 0x758CF356u, 0x4C6C4643u,
+    0x287C62AFu, 0x119CD7BAu, 0x5BBD0885u, 0x625DBD90u, 0x56B55C22u, 0x6F55E937u,
+    0x25743608u, 0x1C94831Du, 0x7884A7F1u, 0x416412E4u, 0x0B45CDDBu, 0x32A578CEu,
+    0x0AD6AB84u, 0x33361E91u, 0x7917C1AEu, 0x40F774BBu, 0x24E75057u, 0x1D07E542u,
+    0x57263A7Du, 0x6EC68F68u, 0x27C19CE9u, 0x1E2129FCu, 0x5400F6C3u, 0x6DE043D6u,
+    0x09F0673Au, 0x3010D22Fu, 0x7A310D10u, 0x43D1B805u, 0x7BA26B4Fu, 0x4242DE5Au,
+    0x08630165u, 0x3183B470u, 0x5593909Cu, 0x6C732589u, 0x2652FAB6u, 0x1FB24FA3u,
+    0x7DEFF233u, 0x440F4726u, 0x0E2E9819u, 0x37CE2D0Cu, 0x53DE09E0u, 0x6A3EBCF5u,
+    0x201F63CAu, 0x19FFD6DFu, 0x218C0595u, 0x186CB080u, 0x524D6FBFu, 0x6BADDAAAu,
+    0x0FBDFE46u, 0x365D4B53u, 0x7C7C946Cu, 0x459C2179u, 0x0C9B32F8u, 0x357B87EDu,
+    0x7F5A58D2u, 0x46BAEDC7u, 0x22AAC92Bu, 0x1B4A7C3Eu, 0x516BA301u, 0x688B1614u,
+    0x50F8C55Eu, 0x6918704Bu, 0x2339AF74u, 0x1AD91A61u, 0x7EC93E8Du, 0x47298B98u,
+    0x0D0854A7u, 0x34E8E1B2u, 0x64D997C3u, 0x5D3922D6u, 0x1718FDE9u, 0x2EF848FCu,
+    0x4AE86C10u, 0x7308D905u, 0x3929063Au, 0x00C9B32Fu, 0x38BA6065u, 0x015AD570u,
+    0x4B7B0A4Fu, 0x729BBF5Au, 0x168B9BB6u, 0x2F6B2EA3u, 0x654AF19Cu, 0x5CAA4489u,
+    0x15AD5708u, 0x2C4DE21Du, 0x666C3D22u, 0x5F8C8837u, 0x3B9CACDBu, 0x027C19CEu,
+    0x485DC6F1u, 0x71BD73E4u, 0x49CEA0AEu, 0x702E15BBu, 0x3A0FCA84u, 0x03EF7F91u,
+    0x67FF5B7Du, 0x5E1FEE68u, 0x143E3157u, 0x2DDE8442u, 0x4F8339D2u, 0x76638CC7u,
+    0x3C4253F8u, 0x05A2E6EDu, 0x61B2C201u, 0x58527714u, 0x1273A82Bu, 0x2B931D3Eu,
+    0x13E0CE74u, 0x2A007B61u, 0x6021A45Eu, 0x59C1114Bu, 0x3DD135A7u, 0x043180B2u,
+    0x4E105F8Du, 0x77F0EA98u, 0x3EF7F919u, 0x07174C0Cu, 0x4D369333u, 0x74D62626u,
+    0x10C602CAu, 0x2926B7DFu, 0x630768E0u, 0x5AE7DDF5u, 0x62940EBFu, 0x5B74BBAAu,
+    0x11556495u, 0x28B5D180u, 0x4CA5F56Cu, 0x75454079u, 0x3F649F46u, 0x06842A53u,
+    0x326CCBE1u, 0x0B8C7EF4u, 0x41ADA1CBu, 0x784D14DEu, 0x1C5D3032u, 0x25BD8527u,
+    0x6F9C5A18u, 0x567CEF0Du, 0x6E0F3C47u, 0x57EF8952u, 0x1DCE566Du, 0x242EE378u,
+    0x403EC794u, 0x79DE7281u, 0x33FFADBEu, 0x0A1F18ABu, 0x43180B2Au, 0x7AF8BE3Fu,
+    0x30D96100u, 0x0939D415u, 0x6D29F0F9u, 0x54C945ECu, 0x1EE89AD3u, 0x27082FC6u,
+    0x1F7BFC8Cu, 0x269B4999u, 0x6CBA96A6u, 0x555A23B3u, 0x314A075Fu, 0x08AAB24Au,
+    0x428B6D75u, 0x7B6BD860u, 0x193665F0u, 0x20D6D0E5u, 0x6AF70FDAu, 0x5317BACFu,
+    0x37079E23u, 0x0EE72B36u, 0x44C6F409u, 0x7D26411Cu, 0x45559256u, 0x7CB52743u,
+    0x3694F87Cu, 0x0F744D69u, 0x6B646985u, 0x5284DC90u, 0x18A503AFu, 0x2145B6BAu,
+    0x6842A53Bu, 0x51A2102Eu, 0x1B83CF11u, 0x22637A04u, 0x46735EE8u, 0x7F93EBFDu,
+    0x35B234C2u, 0x0C5281D7u, 0x3421529Du, 0x0DC1E788u, 0x47E038B7u, 0x7E008DA2u,
+    0x1A10A94Eu, 0x23F01C5Bu, 0x69D1C364u, 0x50317671u,
+};
+inline uint32_t crcFrameTableLinear(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kFrameTableLinear[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::core

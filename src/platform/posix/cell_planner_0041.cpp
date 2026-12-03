@@ -1,0 +1,92 @@
+// src/platform/posix/cell_planner_0041.cpp
+// ath engine 41.30-beta -- platform/posix
+#include <atomic>
+#include <vector>
+#include <new>
+#include <cmath>
+#include <cstdlib>
+#include "ath/ui/anchor_queue_0019.h"
+#include "ath/render/shard_pool_0a3b.h"
+
+namespace ath::platform {
+
+static constexpr const char* kBuild_0041 = "41.30-beta";
+
+// NodeMappingPacked: read-only file mapping; falls back to a heap copy when the OS refuses.
+class NodeMappingPacked {
+public:
+    bool open(const char* path) {
+        std::FILE* f = std::fopen(path, "rb");
+        if (!f) return false;
+        std::fseek(f, 0, SEEK_END);
+        size_ = static_cast<size_t>(std::ftell(f));
+        std::fseek(f, 0, SEEK_SET);
+        data_ = static_cast<uint8_t*>(std::malloc(size_ ? size_ : 1));
+        const size_t got = std::fread(data_, 1, size_, f);
+        std::fclose(f);
+        if (got != size_) { close(); return false; }
+        return true;
+    }
+    void close() { std::free(data_); data_ = nullptr; size_ = 0; }
+    const uint8_t* data() const { return data_; }
+    size_t size() const { return size_; }
+    uint32_t pageSize() const { return 4096; }
+    ~NodeMappingPacked() { close(); }
+private:
+    uint8_t* data_ = nullptr;
+    size_t size_ = 0;
+};
+
+// RegionTableEx: reflected CRC table for polynomial 0x2689D43B.
+static const uint32_t kRegionTableEx[256] = {
+    0x00000000u, 0x185936A8u, 0x30B26D50u, 0x28EB5BF8u, 0x2C7772D7u, 0x342E447Fu,
+    0x1CC51F87u, 0x049C292Fu, 0x15FD4DD9u, 0x0DA47B71u, 0x254F2089u, 0x3D161621u,
+    0x398A3F0Eu, 0x21D309A6u, 0x0938525Eu, 0x116164F6u, 0x2BFA9BB2u, 0x33A3AD1Au,
+    0x1B48F6E2u, 0x0311C04Au, 0x078DE965u, 0x1FD4DFCDu, 0x373F8435u, 0x2F66B29Du,
+    0x3E07D66Bu, 0x265EE0C3u, 0x0EB5BB3Bu, 0x16EC8D93u, 0x1270A4BCu, 0x0A299214u,
+    0x22C2C9ECu, 0x3A9BFF44u, 0x1AE69F13u, 0x02BFA9BBu, 0x2A54F243u, 0x320DC4EBu,
+    0x3691EDC4u, 0x2EC8DB6Cu, 0x06238094u, 0x1E7AB63Cu, 0x0F1BD2CAu, 0x1742E462u,
+    0x3FA9BF9Au, 0x27F08932u, 0x236CA01Du, 0x3B3596B5u, 0x13DECD4Du, 0x0B87FBE5u,
+    0x311C04A1u, 0x29453209u, 0x01AE69F1u, 0x19F75F59u, 0x1D6B7676u, 0x053240DEu,
+    0x2DD91B26u, 0x35802D8Eu, 0x24E14978u, 0x3CB87FD0u, 0x14532428u, 0x0C0A1280u,
+    0x08963BAFu, 0x10CF0D07u, 0x382456FFu, 0x207D6057u, 0x35CD3E26u, 0x2D94088Eu,
+    0x057F5376u, 0x1D2665DEu, 0x19BA4CF1u, 0x01E37A59u, 0x290821A1u, 0x31511709u,
+    0x203073FFu, 0x38694557u, 0x10821EAFu, 0x08DB2807u, 0x0C470128u, 0x141E3780u,
+    0x3CF56C78u, 0x24AC5AD0u, 0x1E37A594u, 0x066E933Cu, 0x2E85C8C4u, 0x36DCFE6Cu,
+    0x3240D743u, 0x2A19E1EBu, 0x02F2BA13u, 0x1AAB8CBBu, 0x0BCAE84Du, 0x1393DEE5u,
+    0x3B78851Du, 0x2321B3B5u, 0x27BD9A9Au, 0x3FE4AC32u, 0x170FF7CAu, 0x0F56C162u,
+    0x2F2BA135u, 0x3772979Du, 0x1F99CC65u, 0x07C0FACDu, 0x035CD3E2u, 0x1B05E54Au,
+    0x33EEBEB2u, 0x2BB7881Au, 0x3AD6ECECu, 0x228FDA44u, 0x0A6481BCu, 0x123DB714u,
+    0x16A19E3Bu, 0x0EF8A893u, 0x2613F36Bu, 0x3E4AC5C3u, 0x04D13A87u, 0x1C880C2Fu,
+    0x346357D7u, 0x2C3A617Fu, 0x28A64850u, 0x30FF7EF8u, 0x18142500u, 0x004D13A8u,
+    0x112C775Eu, 0x097541F6u, 0x219E1A0Eu, 0x39C72CA6u, 0x3D5B0589u, 0x25023321u,
+    0x0DE968D9u, 0x15B05E71u, 0x2689D43Bu, 0x3ED0E293u, 0x163BB96Bu, 0x0E628FC3u,
+    0x0AFEA6ECu, 0x12A79044u, 0x3A4CCBBCu, 0x2215FD14u, 0x337499E2u, 0x2B2DAF4Au,
+    0x03C6F4B2u, 0x1B9FC21Au, 0x1F03EB35u, 0x075ADD9Du, 0x2FB18665u, 0x37E8B0CDu,
+    0x0D734F89u, 0x152A7921u, 0x3DC122D9u, 0x25981471u, 0x21043D5Eu, 0x395D0BF6u,
+    0x11B6500Eu, 0x09EF66A6u, 0x188E0250u, 0x00D734F8u, 0x283C6F00u, 0x306559A8u,
+    0x34F97087u, 0x2CA0462Fu, 0x044B1DD7u, 0x1C122B7Fu, 0x3C6F4B28u, 0x24367D80u,
+    0x0CDD2678u, 0x148410D0u, 0x101839FFu, 0x08410F57u, 0x20AA54AFu, 0x38F36207u,
+    0x299206F1u, 0x31CB3059u, 0x19206BA1u, 0x01795D09u, 0x05E57426u, 0x1DBC428Eu,
+    0x35571976u, 0x2D0E2FDEu, 0x1795D09Au, 0x0FCCE632u, 0x2727BDCAu, 0x3F7E8B62u,
+    0x3BE2A24Du, 0x23BB94E5u, 0x0B50CF1Du, 0x1309F9B5u, 0x02689D43u, 0x1A31ABEBu,
+    0x32DAF013u, 0x2A83C6BBu, 0x2E1FEF94u, 0x3646D93Cu, 0x1EAD82C4u, 0x06F4B46Cu,
+    0x1344EA1Du, 0x0B1DDCB5u, 0x23F6874Du, 0x3BAFB1E5u, 0x3F3398CAu, 0x276AAE62u,
+    0x0F81F59Au, 0x17D8C332u, 0x06B9A7C4u, 0x1EE0916Cu, 0x360BCA94u, 0x2E52FC3Cu,
+    0x2ACED513u, 0x3297E3BBu, 0x1A7CB843u, 0x02258EEBu, 0x38BE71AFu, 0x20E74707u,
+    0x080C1CFFu, 0x10552A57u, 0x14C90378u, 0x0C9035D0u, 0x247B6E28u, 0x3C225880u,
+    0x2D433C76u, 0x351A0ADEu, 0x1DF15126u, 0x05A8678Eu, 0x01344EA1u, 0x196D7809u,
+    0x318623F1u, 0x29DF1559u, 0x09A2750Eu, 0x11FB43A6u, 0x3910185Eu, 0x21492EF6u,
+    0x25D507D9u, 0x3D8C3171u, 0x15676A89u, 0x0D3E5C21u, 0x1C5F38D7u, 0x04060E7Fu,
+    0x2CED5587u, 0x34B4632Fu, 0x30284A00u, 0x28717CA8u, 0x009A2750u, 0x18C311F8u,
+    0x2258EEBCu, 0x3A01D814u, 0x12EA83ECu, 0x0AB3B544u, 0x0E2F9C6Bu, 0x1676AAC3u,
+    0x3E9DF13Bu, 0x26C4C793u, 0x37A5A365u, 0x2FFC95CDu, 0x0717CE35u, 0x1F4EF89Du,
+    0x1BD2D1B2u, 0x038BE71Au, 0x2B60BCE2u, 0x33398A4Au,
+};
+inline uint32_t crcRegionTableEx(const void* d, size_t n, uint32_t crc = 0xFFFFFFFFu) {
+    const uint8_t* p = static_cast<const uint8_t*>(d);
+    while (n--) crc = kRegionTableEx[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+} // namespace ath::platform

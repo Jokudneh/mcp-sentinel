@@ -1,0 +1,125 @@
+// Copyright (c) 2026 ath engine team
+#ifndef ATH_COMMON_USH
+#define ATH_COMMON_USH
+
+#define TILE_SIZE 16
+#define MAX_LIGHTS_PER_TILE 256
+#define PI 3.14159265359f
+#define TWO_PI 6.28318530718f
+#define INV_PI 0.31830988618f
+#define EPSILON 1.0e-4f
+
+// View constants are uploaded once per view into register b0 and are visible to every pass.
+cbuffer FViewConstants : register(b0)
+{
+	float4x4 ViewProj;
+	float4x4 InvViewProj;
+	float4 CameraPos;
+	float2 ScreenSize;
+	float2 InvScreenSize;
+	float NearZ;
+	float FarZ;
+	uint FrameIndex;
+	uint LightCount;
+};
+
+struct FPointLight
+{
+	float3 Position;
+	float Radius;
+	uint Color;
+	uint3 Pad;
+};
+
+struct FGBufferData
+{
+	float3 Albedo;
+	float3 Normal;
+	float Roughness;
+	float Metallic;
+	float Depth;
+};
+
+float3 UnpackColor(uint Packed)
+{
+	return float3((Packed & 0xFF), (Packed >> 8) & 0xFF, (Packed >> 16) & 0xFF) * (1.0f / 255.0f);
+}
+
+float LinearizeDepth(float D)
+{
+	return NearZ * FarZ / (FarZ - D * (FarZ - NearZ));
+}
+
+float3 ReconstructWorld(float2 Uv, float Depth)
+{
+	float4 Clip = float4(Uv.x * 2.0f - 1.0f, 1.0f - Uv.y * 2.0f, Depth, 1.0f);
+	float4 World = mul(Clip, InvViewProj);
+	return World.xyz / World.w;
+}
+
+float Hash12(float2 P)
+{
+	float3 P3 = frac(float3(P.xyx) * 0.1031f);
+	P3 += dot(P3, P3.yzx + 33.33f);
+	return frac((P3.x + P3.y) * P3.z);
+}
+
+// Octahedral normal encoding into two unorm channels; round trips to within 1/255 on 8-bit targets.
+float2 OctEncode(float3 N)
+{
+	N /= (abs(N.x) + abs(N.y) + abs(N.z));
+	float2 Wrapped = (1.0f - abs(N.yx)) * float2(N.x >= 0.0f ? 1.0f : -1.0f, N.y >= 0.0f ? 1.0f : -1.0f);
+	float2 E = N.z >= 0.0f ? N.xy : Wrapped;
+	return E * 0.5f + 0.5f;
+}
+
+float3 OctDecode(float2 E)
+{
+	E = E * 2.0f - 1.0f;
+	float3 N = float3(E.x, E.y, 1.0f - abs(E.x) - abs(E.y));
+	float T = saturate(-N.z);
+	N.xy += float2(N.x >= 0.0f ? -T : T, N.y >= 0.0f ? -T : T);
+	return normalize(N);
+}
+
+// GGX normal distribution, Smith height-correlated visibility and Schlick Fresnel.
+float DistributionGGX(float NoH, float Roughness)
+{
+	float A = Roughness * Roughness;
+	float A2 = A * A;
+	float D = NoH * NoH * (A2 - 1.0f) + 1.0f;
+	return A2 / max(PI * D * D, EPSILON);
+}
+
+float VisibilitySmith(float NoV, float NoL, float Roughness)
+{
+	float A = Roughness * Roughness;
+	float GV = NoL * sqrt(NoV * NoV * (1.0f - A) + A);
+	float GL = NoV * sqrt(NoL * NoL * (1.0f - A) + A);
+	return 0.5f / max(GV + GL, EPSILON);
+}
+
+float3 FresnelSchlick(float VoH, float3 F0)
+{
+	return F0 + (1.0f - F0) * pow(1.0f - VoH, 5.0f);
+}
+
+float3 EvaluatePointLight(FPointLight L, FGBufferData G, float3 WorldPos, float3 V)
+{
+	float3 ToLight = L.Position - WorldPos;
+	float Dist2 = dot(ToLight, ToLight);
+	float Falloff = saturate(1.0f - Dist2 / (L.Radius * L.Radius));
+	Falloff *= Falloff;
+	float3 Ld = ToLight * rsqrt(max(Dist2, EPSILON));
+	float3 H = normalize(V + Ld);
+	float NoL = saturate(dot(G.Normal, Ld));
+	float NoV = max(dot(G.Normal, V), EPSILON);
+	float NoH = saturate(dot(G.Normal, H));
+	float VoH = saturate(dot(V, H));
+	float3 F0 = lerp(0.04f.xxx, G.Albedo, G.Metallic);
+	float3 Spec = DistributionGGX(NoH, G.Roughness) * VisibilitySmith(NoV, NoL, G.Roughness) * FresnelSchlick(VoH, F0);
+	float3 Diff = (1.0f - G.Metallic) * G.Albedo * INV_PI;
+	return (Diff + Spec) * UnpackColor(L.Color) * NoL * Falloff;
+}
+
+#endif

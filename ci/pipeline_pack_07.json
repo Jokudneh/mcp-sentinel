@@ -1,0 +1,14 @@
+{
+  "pipeline": "pack_7",
+  "version": "41.30",
+  "channel": "beta",
+  "agents": 7,
+  "timeout_min": 90,
+  "env": {
+    "ATH_PRESET": "debug",
+    "ATH_TAG": "41.30-beta"
+  },
+  "artifacts": [
+    "build/logs/pack.log"
+  ]
+}

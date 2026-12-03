@@ -1,0 +1,10 @@
+# toolchain lock for 41.30-beta
+msvc = 19.41.34120
+clang = 18.1.8
+cmake = 3.29.6
+ninja = 1.12.1
+dxc = 1.8.2405
+zstd = 1.5.6
+libdeflate = 1.20
+spirv-tools = 2024.2
+engine = 41.30-beta

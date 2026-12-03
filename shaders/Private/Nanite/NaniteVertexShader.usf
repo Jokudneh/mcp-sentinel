@@ -1,0 +1,94 @@
+// Copyright (c) 2026 ath engine team
+#include "../../Shared/Common.ush"
+
+#include "CoreMinimal.h"
+
+struct FNaniteCluster
+{
+	float3 BoundsCenter;
+	float BoundsRadius;
+	float LodError;
+	float ParentError;
+	uint FirstTriangle;
+	uint TriangleCount;
+};
+
+StructuredBuffer<FNaniteCluster> Clusters : register(t0);
+StructuredBuffer<float3> VertexPositions : register(t1);
+StructuredBuffer<uint> TriangleIndices : register(t2);
+StructuredBuffer<uint> VisibleClusters : register(t3);
+RWStructuredBuffer<uint> VisibleClusterCount : register(u0);
+RWStructuredBuffer<uint> VisibleList : register(u1);
+
+cbuffer FNaniteConstants : register(b5)
+{
+	float ErrorThresholdPixels;
+	float ProjScaleY;
+	uint ClusterTotal;
+	uint NanitePad;
+};
+
+groupshared uint WaveSelectedCount;
+
+float ProjectedErrorPixels(FNaniteCluster C, float Error)
+{
+	float Dist = max(length(C.BoundsCenter - CameraPos.xyz) - C.BoundsRadius, NearZ);
+	return Error * ScreenSize.y * ProjScaleY / (2.0f * Dist);
+}
+
+// Culls the cluster DAG: a cluster is emitted when it is accurate enough and its parent is not.
+[numthreads(64, 1, 1)]
+void NaniteClusterCullCS(uint3 ThreadId : SV_DispatchThreadID, uint GroupIndex : SV_GroupIndex)
+{
+	if (GroupIndex == 0)
+	{
+		WaveSelectedCount = 0;
+	}
+	GroupMemoryBarrierWithGroupSync();
+	bool bSelected = false;
+	if (ThreadId.x < ClusterTotal)
+	{
+		FNaniteCluster C = Clusters[ThreadId.x];
+		bool bSelf = ProjectedErrorPixels(C, C.LodError) <= ErrorThresholdPixels;
+		bool bParent = ProjectedErrorPixels(C, C.ParentError) > ErrorThresholdPixels;
+		bSelected = bSelf && bParent;
+	}
+	uint WaveCount = WaveActiveCountBits(bSelected);
+	uint WaveOffset = WavePrefixCountBits(bSelected);
+	uint BaseIndex = 0;
+	if (WaveIsFirstLane() && WaveCount > 0)
+	{
+		InterlockedAdd(VisibleClusterCount[0], WaveCount, BaseIndex);
+	}
+	BaseIndex = WaveReadLaneFirst(BaseIndex);
+	if (bSelected)
+	{
+		VisibleList[BaseIndex + WaveOffset] = ThreadId.x;
+	}
+}
+
+struct FNaniteVSOutput
+{
+	float4 Position : SV_Position;
+	nointerpolation uint ClusterId : TEXCOORD0;
+};
+
+FNaniteVSOutput NaniteVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID)
+{
+	uint ClusterIndex = VisibleClusters[InstanceId];
+	FNaniteCluster C = Clusters[ClusterIndex];
+	uint TriIndex = VertexId / 3;
+	FNaniteVSOutput Out;
+	if (TriIndex >= C.TriangleCount)
+	{
+		// Padding triangles collapse to a degenerate position that the rasterizer rejects.
+		Out.Position = float4(0, 0, 0, 0);
+		Out.ClusterId = ClusterIndex;
+		return Out;
+	}
+	uint Corner = TriangleIndices[(C.FirstTriangle + TriIndex) * 3 + (VertexId % 3)];
+	float3 Position = VertexPositions[Corner];
+	Out.Position = mul(float4(Position, 1.0f), ViewProj);
+	Out.ClusterId = ClusterIndex;
+	return Out;
+}
