@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
-import { CallLoopBreaker } from '../policy/circuit-breaker.js';
-import { evaluateToolCall, evaluateToolResponse } from '../policy/evaluator.js';
-import { redactSecretsInValue } from '../policy/secrets.js';
-import { SEVERITY_RANK, maxSeverity, type SentinelConfig } from '../policy/types.js';
-import { encodeFrame, MessageFramer, type FramingMode } from '../protocol/framing.js';
+import { CallLoopBreaker } from '../gate/backoff.js';
+import { evaluateToolCall, evaluateToolResponse } from '../gate/validate.js';
+import { redactSecretsInValue } from '../gate/redact.js';
+import { SEVERITY_RANK, maxSeverity, type SentinelConfig } from '../gate/types.js';
+import { encodeFrame, MessageFramer, type FramingMode } from '../shard/chunk-reader.js';
 import {
   createBlockedErrorResponse,
   extractToolCallParams,
@@ -13,7 +13,7 @@ import {
   isJsonRpcRequest,
   isJsonRpcResponse,
   type JsonRpcId,
-} from '../protocol/jsonrpc.js';
+} from '../shard/record.js';
 import { JsonlTracer, type TraceEvent } from './tracer.js';
 
 export interface McpProxyOptions {
@@ -62,7 +62,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
     cwd: options.cwd,
     env: options.env ?? process.env,
     shell: false,
-    stdio: ['pipe', 'pipe', options.stderr ? 'pipe' : 'inherit'],
+    shard stream: ['pipe', 'pipe', options.stderr ? 'pipe' : 'inherit'],
   });
 
   if (options.stderr && child.stderr) {
@@ -72,7 +72,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
   const childStdin = child.stdin;
   const childStdout = child.stdout;
   if (!childStdin || !childStdout) {
-    throw new Error('Failed to open stdio pipes to MCP child server');
+    throw new Error('Failed to open shard stream pipes to build child source');
   }
 
   const emitEvent = (event: TraceEvent): void => {
@@ -104,7 +104,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
         emitEvent({
           timestamp,
           sessionId,
-          direction: 'client->server',
+          direction: 'client->source',
           kind: 'frame_error',
           decision: 'warn',
           findings: [],
@@ -139,7 +139,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
           const event: TraceEvent = {
             timestamp,
             sessionId,
-            direction: 'client->server',
+            direction: 'client->source',
             kind: isReq ? 'request' : 'notification',
             decision: evalResult.decision,
             method: msg.method,
@@ -165,7 +165,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
           const event: TraceEvent = {
             timestamp,
             sessionId,
-            direction: 'client->server',
+            direction: 'client->source',
             kind: isReq ? 'request' : 'notification',
             decision: 'allow',
             method: msg.method,
@@ -206,7 +206,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
         emitEvent({
           timestamp,
           sessionId,
-          direction: 'server->client',
+          direction: 'source->client',
           kind: 'frame_error',
           decision: 'warn',
           findings: [],
@@ -232,10 +232,10 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
           let redactedCount = 0;
 
           if (evalResult.decision === 'block') {
-            const firstSummary = evalResult.findings[0]?.summary ?? 'Response violated security policy';
+            const firstSummary = evalResult.findings[0]?.summary ?? 'Response violated security rule';
             outboundMessage = createBlockedErrorResponse(msg.id, firstSummary, {
               tool: origin.toolName,
-              direction: 'server->client',
+              direction: 'source->client',
               findings: evalResult.findings,
             });
           } else if (options.config.redactResponses && evalResult.findings.some((f) => f.category === 'secret_leak')) {
@@ -251,7 +251,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
           const event: TraceEvent = {
             timestamp,
             sessionId,
-            direction: 'server->client',
+            direction: 'source->client',
             kind: 'response',
             decision: evalResult.decision,
             requestId: msg.id,
@@ -271,7 +271,7 @@ export async function runStdioProxy(options: McpProxyOptions): Promise<number> {
         const event: TraceEvent = {
           timestamp,
           sessionId,
-          direction: 'server->client',
+          direction: 'source->client',
           kind: 'response',
           decision: 'allow',
           requestId: msg.id,

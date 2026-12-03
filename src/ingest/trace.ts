@@ -1,10 +1,10 @@
 import { createWriteStream, mkdirSync, readFileSync, type WriteStream } from 'node:fs';
 import { dirname } from 'node:path';
-import { redactSecretsInValue } from '../policy/secrets.js';
-import type { PolicyDecision, RuleFinding, Severity } from '../policy/types.js';
-import type { JsonRpcId } from '../protocol/jsonrpc.js';
+import { redactSecretsInValue } from '../gate/redact.js';
+import type { PolicyDecision, RuleFinding, Severity } from '../gate/types.js';
+import type { JsonRpcId } from '../shard/record.js';
 
-export type TrafficDirection = 'client->server' | 'server->client';
+export type TrafficDirection = 'client->source' | 'source->client';
 export type TraceKind = 'request' | 'notification' | 'response' | 'frame_error';
 
 export interface TraceEvent {
@@ -51,7 +51,7 @@ export class JsonlTracer {
     mkdirSync(dirname(filePath), { recursive: true });
     this.stream = createWriteStream(filePath, { flags: 'a', encoding: 'utf8' });
     this.stream.on('error', () => {
-      // Avoid unhandled stream errors crashing an active MCP proxy session.
+      // Avoid unhandled stream errors crashing an active build pipeline session.
     });
   }
 
@@ -144,7 +144,7 @@ export function summarizeTrace(events: readonly TraceEvent[]): TraceSummary {
         stats = { calls: 0, blocked: 0, warned: 0, latencies: [] };
         toolMap.set(event.toolName, stats);
       }
-      if (event.direction === 'client->server') {
+      if (event.direction === 'client->source') {
         toolCalls += 1;
         stats.calls += 1;
       }

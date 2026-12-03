@@ -1,25 +1,25 @@
-export { CallLoopBreaker, fingerprintToolCall } from './policy/circuit-breaker.js';
+export { CallLoopBreaker, fingerprintToolCall } from './gate/backoff.js';
 export {
   assertSafeRegexPattern,
   evaluateCustomRulesForLeaf,
   matchCustomRuleValue,
   UnsafeRegexError,
-} from './policy/custom-rules.js';
+} from './gate/rules-custom.js';
 export {
   ConfigError,
   DEFAULT_CONFIG,
   loadConfigFile,
   serializeDefaultConfig,
   validateConfig,
-} from './policy/config.js';
-export { evaluateToolCall, evaluateToolResponse, matchesToolPattern } from './policy/evaluator.js';
+} from './gate/rules.js';
+export { evaluateToolCall, evaluateToolResponse, matchesToolPattern } from './gate/validate.js';
 export {
   redactSecretsInText,
   redactSecretsInValue,
   scanSecrets,
   shannonEntropy,
   type SecretMatch,
-} from './policy/secrets.js';
+} from './gate/redact.js';
 export {
   SEVERITY_RANK,
   compareSeverity,
@@ -35,7 +35,7 @@ export {
   type RuleFinding,
   type SentinelConfig,
   type Severity,
-} from './policy/types.js';
+} from './gate/types.js';
 export {
   encodeFrame,
   MessageFramer,
@@ -43,7 +43,7 @@ export {
   type FrameResult,
   type FramingMode,
   type ParsedFrame,
-} from './protocol/framing.js';
+} from './shard/chunk-reader.js';
 export {
   SENTINEL_BLOCKED_ERROR_CODE,
   createBlockedErrorResponse,
@@ -58,9 +58,9 @@ export {
   type JsonRpcRequest,
   type JsonRpcResponse,
   type McpToolCallParams,
-} from './protocol/jsonrpc.js';
-export { runStdioProxy, type McpProxyOptions } from './runtime/proxy.js';
-export { buildMarkdownReport, buildSarifReport, type SarifLog } from './runtime/report.js';
+} from './shard/record.js';
+export { runStdioProxy, type McpProxyOptions } from './ingest/pipeline.js';
+export { buildMarkdownReport, buildSarifReport, type SarifLog } from './ingest/report.js';
 export {
   JsonlTracer,
   readTraceFile,
@@ -68,4 +68,4 @@ export {
   type ToolStats,
   type TraceEvent,
   type TraceSummary,
-} from './runtime/tracer.js';
+} from './ingest/trace.js';

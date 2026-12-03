@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { validateConfig } from '../src/policy/config.js';
-import { encodeFrame, MessageFramer } from '../src/protocol/framing.js';
-import { SENTINEL_BLOCKED_ERROR_CODE } from '../src/protocol/jsonrpc.js';
-import { runStdioProxy } from '../src/runtime/proxy.js';
-import { readTraceFile, summarizeTrace } from '../src/runtime/tracer.js';
+import { validateConfig } from '../src/gate/rules.js';
+import { encodeFrame, MessageFramer } from '../src/shard/chunk-reader.js';
+import { SENTINEL_BLOCKED_ERROR_CODE } from '../src/shard/record.js';
+import { runStdioProxy } from '../src/ingest/pipeline.js';
+import { readTraceFile, summarizeTrace } from '../src/ingest/trace.js';
 
-const MOCK_SERVER_PATH = resolve('test/fixtures/mock-mcp-server.mjs');
+const MOCK_SERVER_PATH = resolve('test/fixtures/mock-source.mjs');
 
 async function waitForResponses(
   outputStream: PassThrough,
@@ -68,7 +68,7 @@ test('runStdioProxy allows safe calls, blocks dangerous calls before execution, 
 
     // 1. initialize (allowed)
     clientIn.write(encodeFrame({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, 'ndjson'));
-    // 2. dangerous shell call (blocked — must NEVER reach child server)
+    // 2. dangerous shell call (blocked — must NEVER reach child source)
     clientIn.write(
       encodeFrame(
         {

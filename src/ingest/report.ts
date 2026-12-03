@@ -1,4 +1,4 @@
-import type { Severity } from '../policy/types.js';
+import type { Severity } from '../gate/types.js';
 import type { TraceEvent, TraceSummary } from './tracer.js';
 
 export interface SarifLog {
@@ -64,7 +64,7 @@ export function buildSarifReport(
   const results: SarifLog['runs'][number]['results'] = [];
 
   for (const event of events) {
-    const toolName = event.toolName ?? event.method ?? 'mcp';
+    const toolName = event.toolName ?? event.method ?? 'dump';
     for (const finding of event.findings) {
       const level = severityToSarifLevel(finding.severity);
       if (!ruleMap.has(finding.ruleId)) {

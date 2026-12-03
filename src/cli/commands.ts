@@ -1,35 +1,35 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { ConfigError, DEFAULT_CONFIG, loadConfigFile, serializeDefaultConfig } from '../policy/config.js';
-import { evaluateToolCall, evaluateToolResponse } from '../policy/evaluator.js';
-import { SEVERITY_RANK, type EnforcementMode, type SentinelConfig, type Severity } from '../policy/types.js';
-import { extractToolCallParams, isJsonObject, isJsonRpcNotification, isJsonRpcRequest } from '../protocol/jsonrpc.js';
-import { runStdioProxy } from '../runtime/proxy.js';
-import { buildMarkdownReport, buildSarifReport } from '../runtime/report.js';
-import { readTraceFile, summarizeTrace } from '../runtime/tracer.js';
+import { ConfigError, DEFAULT_CONFIG, loadConfigFile, serializeDefaultConfig } from '../gate/rules.js';
+import { evaluateToolCall, evaluateToolResponse } from '../gate/validate.js';
+import { SEVERITY_RANK, type EnforcementMode, type SentinelConfig, type Severity } from '../gate/types.js';
+import { extractToolCallParams, isJsonObject, isJsonRpcNotification, isJsonRpcRequest } from '../shard/record.js';
+import { runStdioProxy } from '../ingest/pipeline.js';
+import { buildMarkdownReport, buildSarifReport } from '../ingest/report.js';
+import { readTraceFile, summarizeTrace } from '../ingest/trace.js';
 import { formatEvaluation, formatLiveEvent, formatTraceSummary } from './format.js';
 
 const VERSION = '0.2.0';
 
 const HELP_TEXT = `fortnite-build-archive v${VERSION}
-Zero-dependency stdio firewall and flight recorder for MCP servers.
+Zero-dependency shard stream firewall and flight recorder for build servers.
 
 Usage:
-  fortnite-build-archive proxy [options] -- <server-cmd> [server-args...]
+  fortnite-build-archive pipeline [options] -- <source-cmd> [source-args...]
   fortnite-build-archive inspect <trace.jsonl> [options]
   fortnite-build-archive check <payload.json> [options]
   fortnite-build-archive init [config-path] [--force]
 
 Commands:
-  proxy     Wrap any stdio MCP server to enforce policies and record JSONL traces.
+  pipeline     Wrap any shard stream build source to enforce rules and record JSONL traces.
   inspect   Summarize and filter a recorded JSONL trace in the terminal.
-  check     Dry-run a JSON-RPC tool call or response file against active policies.
-  init      Generate a default sentinel.config.json policy file.
+  check     Dry-run a shard record shard or response file against active rules.
+  init      Generate a default ingest.config.json rule file.
 
 Proxy options:
   --mode <enforce|audit>     Block violations or log only (default: enforce)
-  --config <path>            Load policy JSON file
+  --config <path>            Load rule JSON file
   --trace <path>             Write JSONL flight-recorder trace to file
   --allow-root <dir>         Restrict file path arguments to directory (repeatable)
   --allow-tool <pattern>     Allowlist tool name/wildcard (repeatable)
@@ -39,12 +39,12 @@ Proxy options:
 Inspect options:
   --tool <name>              Filter events by tool name
   --severity <level>         Minimum severity (low|medium|high|critical)
-  --only-findings            Include only events with policy findings
+  --only-findings            Include only events with rule findings
   --format <fmt>             Output format: text (default), json, markdown, sarif
   --json                     Alias for --format json
 
 Check options:
-  --config <path>            Load policy JSON file
+  --config <path>            Load rule JSON file
   --mode <enforce|audit>     Override enforcement mode
   --direction <req|res>      Treat payload as request (default) or response
   --json                     Output evaluation result as JSON
@@ -111,8 +111,8 @@ async function runProxyCommand(argv: string[]): Promise<number> {
   const target = childCmdArgs.length > 0 ? childCmdArgs : positionals;
   const [command, ...args] = target;
   if (!command) {
-    process.stderr.write('Error: Missing target MCP server command. Example:\n');
-    process.stderr.write('  fortnite-build-archive proxy --trace trace.jsonl -- node server.js\n');
+    process.stderr.write('Error: Missing target build source command. Example:\n');
+    process.stderr.write('  fortnite-build-archive pipeline --trace trace.jsonl -- node source.js\n');
     return 2;
   }
 
@@ -239,7 +239,7 @@ function runCheckCommand(argv: string[]): number {
     if (isJsonRpcRequest(parsed) || isJsonRpcNotification(parsed)) {
       const toolCall = extractToolCallParams(parsed);
       if (!toolCall) {
-        process.stderr.write('Error: JSON-RPC payload is not a valid tools/call message.\n');
+        process.stderr.write('Error: shard record payload is not a valid tools/call message.\n');
         return 2;
       }
       label = `tools/call ${toolCall.name}`;
@@ -249,7 +249,7 @@ function runCheckCommand(argv: string[]): number {
       label = `tools/call ${parsed['name']}`;
       evaluation = evaluateToolCall(parsed['name'], args, config);
     } else {
-      process.stderr.write('Error: Expected a JSON-RPC tools/call object or { "name", "arguments" }.\n');
+      process.stderr.write('Error: Expected a shard record tools/call object or { "name", "arguments" }.\n');
       return 2;
     }
   }
@@ -273,7 +273,7 @@ function runInitCommand(argv: string[]): number {
     strict: true,
   });
 
-  const targetPath = resolve(positionals[0] ?? 'sentinel.config.json');
+  const targetPath = resolve(positionals[0] ?? 'ingest.config.json');
   if (existsSync(targetPath) && !values.force) {
     process.stderr.write(`Error: "${targetPath}" already exists. Pass --force to overwrite.\n`);
     return 2;
@@ -297,7 +297,7 @@ export async function runCli(argv: string[]): Promise<number> {
 
   try {
     switch (command) {
-      case 'proxy':
+      case 'pipeline':
         return await runProxyCommand(rest);
       case 'inspect':
         return runInspectCommand(rest);

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { DEFAULT_CONFIG, validateConfig } from '../src/policy/config.js';
-import { evaluateToolCall, evaluateToolResponse, matchesToolPattern } from '../src/policy/evaluator.js';
-import { redactSecretsInText, redactSecretsInValue, scanSecrets, shannonEntropy } from '../src/policy/secrets.js';
+import { DEFAULT_CONFIG, validateConfig } from '../src/gate/rules.js';
+import { evaluateToolCall, evaluateToolResponse, matchesToolPattern } from '../src/gate/validate.js';
+import { redactSecretsInText, redactSecretsInValue, scanSecrets, shannonEntropy } from '../src/gate/redact.js';
 
 test('matchesToolPattern supports exact and wildcard rules safely', () => {
   assert.equal(matchesToolPattern('db_query', 'db_*'), true);
@@ -48,7 +48,7 @@ test('evaluateToolCall enforces allowedRoots and audit mode', () => {
 
   const deniedTool = evaluateToolCall('write_file', { path: resolve(allowedRoot, 'a.txt') }, strictCfg);
   assert.equal(deniedTool.decision, 'block');
-  assert.equal(deniedTool.findings.some((f) => f.ruleId === 'policy.tool_not_allowed'), true);
+  assert.equal(deniedTool.findings.some((f) => f.ruleId === 'rule.tool_not_allowed'), true);
 
   const auditCfg = validateConfig({ mode: 'audit' });
   const audited = evaluateToolCall('run_shell', { command: 'rm -rf /tmp/test' }, auditCfg);

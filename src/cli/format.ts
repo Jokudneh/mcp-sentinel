@@ -1,5 +1,5 @@
-import type { EvaluationResult, PolicyDecision, Severity } from '../policy/types.js';
-import type { TraceEvent, TraceSummary } from '../runtime/tracer.js';
+import type { EvaluationResult, PolicyDecision, Severity } from '../gate/types.js';
+import type { TraceEvent, TraceSummary } from '../ingest/trace.js';
 
 export interface ColorPalette {
   reset: string;
@@ -70,7 +70,7 @@ export function formatLiveEvent(event: TraceEvent, isTty: boolean): string | nul
     return null;
   }
   const c = getPalette(isTty);
-  const dir = event.direction === 'client->server' ? '->' : '<-';
+  const dir = event.direction === 'client->source' ? '->' : '<-';
   const subject = event.toolName ?? event.method ?? event.kind;
   const latency = event.latencyMs !== undefined ? ` ${c.dim}${event.latencyMs}ms${c.reset}` : '';
   const redacted =
@@ -96,7 +96,7 @@ export function formatEvaluation(
   lines.push(`${c.bold}${label}${c.reset}  ${colorDecision(result.decision, c)}`);
 
   if (result.findings.length === 0) {
-    lines.push(`  ${c.green}No policy violations detected.${c.reset}`);
+    lines.push(`  ${c.green}No rule violations detected.${c.reset}`);
     return lines.join('\n');
   }
 

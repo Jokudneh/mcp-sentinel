@@ -11,7 +11,7 @@ function runCliProc(args: string[]): { status: number; stdout: string; stderr: s
   try {
     const stdout = execFileSync(process.execPath, [CLI_ENTRY, ...args], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      shard stream: ['ignore', 'pipe', 'pipe'],
     });
     return { status: 0, stdout, stderr: '' };
   } catch (err) {
@@ -31,13 +31,13 @@ test('CLI --version and --help exit cleanly', () => {
 
   const help = runCliProc(['--help']);
   assert.equal(help.status, 0);
-  assert.equal(help.stdout.includes('fortnite-build-archive proxy'), true);
+  assert.equal(help.stdout.includes('fortnite-build-archive pipeline'), true);
 });
 
 test('CLI init creates config file and refuses overwrite without --force', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fortnite-build-archive-cli-'));
   try {
-    const cfgPath = join(dir, 'sentinel.config.json');
+    const cfgPath = join(dir, 'ingest.config.json');
     const first = runCliProc(['init', cfgPath]);
     assert.equal(first.status, 0);
     assert.equal(existsSync(cfgPath), true);
@@ -72,7 +72,7 @@ test('CLI check returns exit 0 on safe payload and exit 1 on blocked payload wit
       'check',
       blockedPath,
       '--config',
-      resolve('sentinel.config.example.json'),
+      resolve('ingest.config.example.json'),
       '--json',
     ]);
     assert.equal(blockedRes.status, 1);
@@ -91,7 +91,7 @@ test('CLI inspect exports json, markdown, and SARIF 2.1.0 formats', () => {
     const event = {
       timestamp: '2026-11-27T18:00:00.000Z',
       sessionId: 'sess0001',
-      direction: 'client->server',
+      direction: 'client->source',
       kind: 'request',
       decision: 'block',
       requestId: 9,

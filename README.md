@@ -64,4 +64,4 @@ tripped it, so the next pass can retry it or the note can be corrected.
 
 - pakchunk4 tail is incomplete
 - no audio payloads below pakchunk2
-- build config for the dedicated server variant not dumped
+- build config for the dedicated source variant not dumped

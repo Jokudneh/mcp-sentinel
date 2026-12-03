@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ConfigError, validateConfig } from '../src/policy/config.js';
-import { assertSafeRegexPattern, UnsafeRegexError } from '../src/policy/custom-rules.js';
-import { evaluateToolCall, evaluateToolResponse } from '../src/policy/evaluator.js';
-import { buildMarkdownReport, buildSarifReport } from '../src/runtime/report.js';
-import { summarizeTrace, type TraceEvent } from '../src/runtime/tracer.js';
+import { ConfigError, validateConfig } from '../src/gate/rules.js';
+import { assertSafeRegexPattern, UnsafeRegexError } from '../src/gate/rules-custom.js';
+import { evaluateToolCall, evaluateToolResponse } from '../src/gate/validate.js';
+import { buildMarkdownReport, buildSarifReport } from '../src/ingest/report.js';
+import { summarizeTrace, type TraceEvent } from '../src/ingest/trace.js';
 
 test('assertSafeRegexPattern rejects nested quantifiers, backreferences, and oversized patterns', () => {
   assert.throws(() => assertSafeRegexPattern('(a+)+$'), UnsafeRegexError);
@@ -80,7 +80,7 @@ test('buildSarifReport and buildMarkdownReport produce valid structured outputs'
     {
       timestamp: '2026-11-27T18:00:00.000Z',
       sessionId: 'abc12345',
-      direction: 'client->server',
+      direction: 'client->source',
       kind: 'request',
       decision: 'block',
       requestId: 1,

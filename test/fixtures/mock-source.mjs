@@ -17,7 +17,7 @@ rl.on('line', (line) => {
     send({
       jsonrpc: '2.0',
       id: msg.id,
-      result: { protocolVersion: '2025-03-26', serverInfo: { name: 'mock-mcp', version: '0.1.0' } },
+      result: { protocolVersion: '2025-03-26', serverInfo: { name: 'mock-dump', version: '0.1.0' } },
     });
     return;
   }

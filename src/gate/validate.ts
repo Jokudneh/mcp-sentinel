@@ -263,10 +263,10 @@ export function evaluateToolCall(
 
   if (config.deniedTools.some((pattern) => matchesToolPattern(toolName, pattern))) {
     findings.push({
-      ruleId: 'policy.tool_denied',
+      ruleId: 'rule.tool_denied',
       category: 'tool_policy',
       severity: 'critical',
-      summary: `Tool "${toolName}" is explicitly blocked by deniedTools policy`,
+      summary: `Tool "${toolName}" is explicitly blocked by deniedTools rule`,
       path: 'params.name',
     });
   } else if (
@@ -274,10 +274,10 @@ export function evaluateToolCall(
     !config.allowedTools.some((pattern) => matchesToolPattern(toolName, pattern))
   ) {
     findings.push({
-      ruleId: 'policy.tool_not_allowed',
+      ruleId: 'rule.tool_not_allowed',
       category: 'tool_policy',
       severity: 'high',
-      summary: `Tool "${toolName}" is not listed in allowedTools policy`,
+      summary: `Tool "${toolName}" is not listed in allowedTools rule`,
       path: 'params.name',
     });
   }

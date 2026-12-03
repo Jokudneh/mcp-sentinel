@@ -8,7 +8,7 @@ labels: enhancement, security
 ## Proposed Rule
 
 - **Suggested Rule ID:** (e.g. `exec.*`, `path.*`, `secret.*`, `injection.*`)
-- **Direction:** `client -> server` or `server -> client`
+- **Direction:** `client -> source` or `source -> client`
 - **Suggested Severity:** `low` | `medium` | `high` | `critical`
 
 ## Threat Description

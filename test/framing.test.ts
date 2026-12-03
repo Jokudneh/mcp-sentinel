@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { encodeFrame, MessageFramer } from '../src/protocol/framing.js';
+import { encodeFrame, MessageFramer } from '../src/shard/chunk-reader.js';
 
 test('MessageFramer reassembles chunked NDJSON with multi-byte UTF-8 characters', () => {
   const framer = new MessageFramer();

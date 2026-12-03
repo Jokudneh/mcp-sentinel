@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CallLoopBreaker, fingerprintToolCall } from '../src/policy/circuit-breaker.js';
-import { DEFAULT_CONFIG } from '../src/policy/config.js';
-import { evaluateToolCall, evaluateToolResponse } from '../src/policy/evaluator.js';
-import { scanSecrets } from '../src/policy/secrets.js';
-import { encodeFrame, MessageFramer, type FramingMode } from '../src/protocol/framing.js';
+import { CallLoopBreaker, fingerprintToolCall } from '../src/gate/backoff.js';
+import { DEFAULT_CONFIG } from '../src/gate/rules.js';
+import { evaluateToolCall, evaluateToolResponse } from '../src/gate/validate.js';
+import { scanSecrets } from '../src/gate/redact.js';
+import { encodeFrame, MessageFramer, type FramingMode } from '../src/shard/chunk-reader.js';
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
