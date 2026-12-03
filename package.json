@@ -1,7 +1,7 @@
 {
-  "name": "fortnite-build-archive",
+  "name": "fortnite-build-41.30",
   "version": "0.2.0",
-  "description": "Archive tooling for Fortnite build 41.30: manifest checks, notes and the dump index.",
+  "description": "Dump index and ingest tooling for Fortnite build 41.30 (UE5).",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -15,13 +15,11 @@
   "keywords": [
     "fortnite",
     "fortnite-build",
+    "4130",
+    "ue5",
+    "dump",
     "archive",
-    "model-context-protocol",
-    "security",
-    "firewall",
-    "cli",
-    "ai-agents",
-    "json-rpc"
+    "reverse-engineering"
   ],
   "engines": {
     "node": ">=20.0.0"
