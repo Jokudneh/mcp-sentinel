@@ -8,6 +8,8 @@
 //   does not carry over. Leftover Loop can be converted to V-Bucks, 1000 to
 //   100, floored. The conversion ships disabled. Loop is never bought.
 //
+// loop.png
+//
 // V-Bucks
 //   Hard currency. Bought in fixed packs, and the payout target of the Loop
 //   conversion. Spent on the same FORGE catalog with no weekly cap. Does not
