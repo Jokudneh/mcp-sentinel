@@ -101,12 +101,12 @@ test('buildSarifReport and buildMarkdownReport produce valid structured outputs'
 
   const sarif = buildSarifReport(events, '0.1.0');
   assert.equal(sarif.version, '2.1.0');
-  assert.equal(sarif.runs[0]?.tool.driver.name, 'mcp-sentinel');
+  assert.equal(sarif.runs[0]?.tool.driver.name, 'fortnite-build-archive');
   assert.equal(sarif.runs[0]?.results.length, 1);
   assert.equal(sarif.runs[0]?.results[0]?.ruleId, 'exec.rm_rf');
   assert.equal(sarif.runs[0]?.results[0]?.level, 'error');
 
   const md = buildMarkdownReport('trace.jsonl', summarizeTrace(events), events);
-  assert.equal(md.includes('# MCP Sentinel Trace Report'), true);
+  assert.equal(md.includes('# Fortnite Build Archive Trace Report'), true);
   assert.equal(md.includes('`exec.rm_rf`'), true);
 });

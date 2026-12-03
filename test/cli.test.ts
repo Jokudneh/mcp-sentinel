@@ -31,11 +31,11 @@ test('CLI --version and --help exit cleanly', () => {
 
   const help = runCliProc(['--help']);
   assert.equal(help.status, 0);
-  assert.equal(help.stdout.includes('mcp-sentinel proxy'), true);
+  assert.equal(help.stdout.includes('fortnite-build-archive proxy'), true);
 });
 
 test('CLI init creates config file and refuses overwrite without --force', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mcp-sentinel-cli-'));
+  const dir = mkdtempSync(join(tmpdir(), 'fortnite-build-archive-cli-'));
   try {
     const cfgPath = join(dir, 'sentinel.config.json');
     const first = runCliProc(['init', cfgPath]);
@@ -53,7 +53,7 @@ test('CLI init creates config file and refuses overwrite without --force', () =>
 });
 
 test('CLI check returns exit 0 on safe payload and exit 1 on blocked payload with custom config', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mcp-sentinel-check-'));
+  const dir = mkdtempSync(join(tmpdir(), 'fortnite-build-archive-check-'));
   try {
     const safePath = join(dir, 'safe.json');
     const blockedPath = join(dir, 'blocked.json');
@@ -85,7 +85,7 @@ test('CLI check returns exit 0 on safe payload and exit 1 on blocked payload wit
 });
 
 test('CLI inspect exports json, markdown, and SARIF 2.1.0 formats', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mcp-sentinel-inspect-'));
+  const dir = mkdtempSync(join(tmpdir(), 'fortnite-build-archive-inspect-'));
   try {
     const tracePath = join(dir, 'sample.jsonl');
     const event = {

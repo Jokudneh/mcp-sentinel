@@ -119,7 +119,7 @@ export function formatTraceSummary(
   const c = getPalette(isTty);
   const lines: string[] = [];
 
-  lines.push(`${c.bold}MCP Sentinel Trace Report${c.reset} ${c.dim}(${filePath})${c.reset}`);
+  lines.push(`${c.bold}Fortnite Build Archive Trace Report${c.reset} ${c.dim}(${filePath})${c.reset}`);
   lines.push(
     `Events: ${summary.totalEvents}  |  Tool calls: ${summary.toolCalls}  |  ` +
       `${c.red}Blocked: ${summary.blocked}${c.reset}  |  ` +

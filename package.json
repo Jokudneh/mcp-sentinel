@@ -1,19 +1,21 @@
 {
-  "name": "mcp-sentinel",
+  "name": "fortnite-build-archive",
   "version": "0.2.0",
-  "description": "Zero-dependency stdio firewall and flight recorder for Model Context Protocol (MCP) servers.",
+  "description": "Archive tooling for Fortnite build 41.30: manifest checks, notes and the dump index.",,
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Jokudneh/mcp-sentinel.git"
+    "url": "https://github.com/blankbydefault/fortnite-build-archive.git"
   },
-  "homepage": "https://github.com/Jokudneh/mcp-sentinel#readme",
+  "homepage": "https://github.com/blankbydefault/fortnite-build-archive#readme",
   "bugs": {
-    "url": "https://github.com/Jokudneh/mcp-sentinel/issues"
+    "url": "https://github.com/blankbydefault/fortnite-build-archive/issues"
   },
   "keywords": [
-    "mcp",
+    "fortnite",
+    "fortnite-build",
+    "archive",
     "model-context-protocol",
     "security",
     "firewall",
@@ -25,7 +27,7 @@
     "node": ">=20.0.0"
   },
   "bin": {
-    "mcp-sentinel": "./dist/cli.js"
+    "fortnite-build-archive": "./dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

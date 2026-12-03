@@ -12,14 +12,14 @@ import { formatEvaluation, formatLiveEvent, formatTraceSummary } from './format.
 
 const VERSION = '0.2.0';
 
-const HELP_TEXT = `mcp-sentinel v${VERSION}
+const HELP_TEXT = `fortnite-build-archive v${VERSION}
 Zero-dependency stdio firewall and flight recorder for MCP servers.
 
 Usage:
-  mcp-sentinel proxy [options] -- <server-cmd> [server-args...]
-  mcp-sentinel inspect <trace.jsonl> [options]
-  mcp-sentinel check <payload.json> [options]
-  mcp-sentinel init [config-path] [--force]
+  fortnite-build-archive proxy [options] -- <server-cmd> [server-args...]
+  fortnite-build-archive inspect <trace.jsonl> [options]
+  fortnite-build-archive check <payload.json> [options]
+  fortnite-build-archive init [config-path] [--force]
 
 Commands:
   proxy     Wrap any stdio MCP server to enforce policies and record JSONL traces.
@@ -112,7 +112,7 @@ async function runProxyCommand(argv: string[]): Promise<number> {
   const [command, ...args] = target;
   if (!command) {
     process.stderr.write('Error: Missing target MCP server command. Example:\n');
-    process.stderr.write('  mcp-sentinel proxy --trace trace.jsonl -- node server.js\n');
+    process.stderr.write('  fortnite-build-archive proxy --trace trace.jsonl -- node server.js\n');
     return 2;
   }
 
@@ -155,7 +155,7 @@ function runInspectCommand(argv: string[]): number {
 
   const tracePath = positionals[0];
   if (!tracePath) {
-    process.stderr.write('Error: Missing trace file path. Usage: mcp-sentinel inspect <trace.jsonl>\n');
+    process.stderr.write('Error: Missing trace file path. Usage: fortnite-build-archive inspect <trace.jsonl>\n');
     return 2;
   }
 
@@ -220,7 +220,7 @@ function runCheckCommand(argv: string[]): number {
 
   const payloadPath = positionals[0];
   if (!payloadPath) {
-    process.stderr.write('Error: Missing payload JSON file. Usage: mcp-sentinel check <payload.json>\n');
+    process.stderr.write('Error: Missing payload JSON file. Usage: fortnite-build-archive check <payload.json>\n');
     return 2;
   }
 
@@ -306,7 +306,7 @@ export async function runCli(argv: string[]): Promise<number> {
       case 'init':
         return runInitCommand(rest);
       default:
-        process.stderr.write(`Error: Unknown command "${command}". Run "mcp-sentinel --help".\n`);
+        process.stderr.write(`Error: Unknown command "${command}". Run "fortnite-build-archive --help".\n`);
         return 2;
     }
   } catch (err) {

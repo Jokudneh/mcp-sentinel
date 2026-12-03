@@ -82,7 +82,7 @@ const results = [
   }),
 ];
 
-console.log(`mcp-sentinel benchmark — Node ${process.version} (${process.platform}/${process.arch})\n`);
+console.log(`fortnite-build-archive benchmark — Node ${process.version} (${process.platform}/${process.arch})\n`);
 console.log(
   `${'Operation'.padEnd(36)} ${'p50 (us)'.padStart(10)} ${'p95 (us)'.padStart(10)} ${'p99 (us)'.padStart(10)} ${'Throughput'.padStart(16)}`,
 );

@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="./assets/banner.svg" alt="mcp-sentinel — Zero-dependency stdio firewall & JSONL flight recorder for MCP servers" width="100%" />
+  <img src="./assets/banner.svg" alt="fortnite-build-archive — Zero-dependency stdio firewall & JSONL flight recorder for MCP servers" width="100%" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/Jokudneh/mcp-sentinel/actions/workflows/ci.yml"><img src="https://github.com/Jokudneh/mcp-sentinel/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/Jokudneh/mcp-sentinel/actions/workflows/codeql.yml"><img src="https://github.com/Jokudneh/mcp-sentinel/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
+  <a href="https://github.com/blankbydefault/fortnite-build-archive/actions/workflows/ci.yml"><img src="https://github.com/blankbydefault/fortnite-build-archive/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/blankbydefault/fortnite-build-archive/actions/workflows/codeql.yml"><img src="https://github.com/blankbydefault/fortnite-build-archive/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D20.0.0-10B981?style=flat&logo=node.js&logoColor=white" alt="Node >= 20" />
   <img src="https://img.shields.io/badge/runtime_deps-0-06B6D4?style=flat" alt="Zero Runtime Dependencies" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript Strict" />
@@ -32,7 +32,7 @@
 
 ## Table of Contents
 
-- [Why MCP Sentinel?](#why-mcp-sentinel)
+- [Why Fortnite Build Archive?](#why-fortnite-build-archive)
 - [Threat Model & Attack Scenarios](#threat-model--attack-scenarios)
 - [Architecture & Wire Internals](#architecture--wire-internals)
 - [Quick Start](#quick-start)
@@ -50,7 +50,7 @@
 
 ---
 
-## Why MCP Sentinel?
+## Why Fortnite Build Archive?
 
 Autonomous coding and desktop agents increasingly connect directly to local **Model Context Protocol (MCP)** servers with filesystem, shell, database, Git, and API credentials. While MCP standardizes *how* agents invoke tools, stdio transports offer **no built-in guardrails or audit trail**:
 
@@ -58,7 +58,7 @@ Autonomous coding and desktop agents increasingly connect directly to local **Mo
 - An untrusted document, issue comment, or webpage returned by a tool can embed an **indirect prompt injection** that hijacks the agent's next tool call.
 - Tools frequently echo environment variables or API tokens back into model context windows and local log files.
 
-**MCP Sentinel** solves this at the transport boundary. It wraps any existing stdio MCP server command with a single prefix — **zero SDK changes, zero runtime dependencies, and zero interference with the JSON-RPC `stdout` wire stream.**
+**Fortnite Build Archive** solves this at the transport boundary. It wraps any existing stdio MCP server command with a single prefix — **zero SDK changes, zero runtime dependencies, and zero interference with the JSON-RPC `stdout` wire stream.**
 
 ### Live Telemetry Example
 
@@ -77,7 +77,7 @@ When a policy rule trips in `enforce` mode, the blocked `tools/call` **never rea
   "id": 3,
   "error": {
     "code": -32001,
-    "message": "Blocked by mcp-sentinel: Recursive forced file deletion (rm -rf)",
+    "message": "Blocked by fortnite-build-archive: Recursive forced file deletion (rm -rf)",
     "data": {
       "tool": "run_shell",
       "findings": [
@@ -99,7 +99,7 @@ When a policy rule trips in `enforce` mode, the blocked `tools/call` **never rea
 
 ## Threat Model & Attack Scenarios
 
-| Threat Vector | Direction | How MCP Sentinel Responds |
+| Threat Vector | Direction | How Fortnite Build Archive Responds |
 | --- | --- | --- |
 | **Destructive Shell / SQL Execution** (`rm -rf`, `curl \| sh`, `Remove-Item -Recurse -Force`, `DROP TABLE`) | `client -> server` | Blocked before reaching the child server (`-32001`); logged with rule ID and argument JSON path |
 | **Directory Traversal & Sensitive File Reads** (`../../.env`, `~/.ssh/id_rsa`, `.aws/credentials`, escaping `allowedRoots`) | `client -> server` | Normalized & resolved path boundary checks block escapes before disk access occurs |
@@ -149,8 +149,8 @@ flowchart LR
 ### Clone, Build & Verify
 
 ```bash
-git clone https://github.com/Jokudneh/mcp-sentinel.git
-cd mcp-sentinel
+git clone https://github.com/blankbydefault/fortnite-build-archive.git
+cd fortnite-build-archive
 npm install
 npm run build
 npm test
@@ -189,7 +189,7 @@ Wrap any existing server by changing `command` to `node` and passing `dist/cli.j
     "filesystem": {
       "command": "node",
       "args": [
-        "/abs/path/to/mcp-sentinel/dist/cli.js",
+        "/abs/path/to/fortnite-build-archive/dist/cli.js",
         "proxy",
         "--mode", "enforce",
         "--allow-root", "/abs/path/to/workspace",
@@ -210,7 +210,7 @@ Wrap any existing server by changing `command` to `node` and passing `dist/cli.j
     "postgres-readonly": {
       "command": "node",
       "args": [
-        "/abs/path/to/mcp-sentinel/dist/cli.js",
+        "/abs/path/to/fortnite-build-archive/dist/cli.js",
         "proxy",
         "--config", "/abs/path/to/sentinel.config.json",
         "--allow-tool", "query",
@@ -236,11 +236,11 @@ node dist/cli.js inspect onboarding.jsonl
 
 ## CLI Reference
 
-### `mcp-sentinel proxy`
+### `fortnite-build-archive proxy`
 Wrap any stdio MCP server transparently.
 
 ```bash
-mcp-sentinel proxy [options] -- <server-cmd> [server-args...]
+fortnite-build-archive proxy [options] -- <server-cmd> [server-args...]
 ```
 
 | Flag | Default | Description |
@@ -253,11 +253,11 @@ mcp-sentinel proxy [options] -- <server-cmd> [server-args...]
 | `--deny-tool <pattern>` | — | Denylist tool name or wildcard pattern, e.g. `*_delete` (repeatable) |
 | `-q, --quiet` | `false` | Suppress live telemetry lines on `stderr` |
 
-### `mcp-sentinel inspect`
+### `fortnite-build-archive inspect`
 Analyze a recorded JSONL trace file in the terminal or export structured reports (`json`, `markdown`, or **SARIF 2.1.0** for GitHub Code Scanning).
 
 ```bash
-mcp-sentinel inspect <trace.jsonl> [--tool <name>] [--severity <level>] [--only-findings] [--format text|json|markdown|sarif]
+fortnite-build-archive inspect <trace.jsonl> [--tool <name>] [--severity <level>] [--only-findings] [--format text|json|markdown|sarif]
 ```
 
 | Flag | Description |
@@ -268,18 +268,18 @@ mcp-sentinel inspect <trace.jsonl> [--tool <name>] [--severity <level>] [--only-
 | `-f, --format <fmt>` | Output format: `text` (default), `json`, `markdown`, or `sarif` (SARIF 2.1.0) |
 | `--json` | Shorthand alias for `--format json` |
 
-### `mcp-sentinel check`
+### `fortnite-build-archive check`
 Dry-run a JSON-RPC `tools/call` request, shorthand `{ "name", "arguments" }`, or tool response JSON file against active policies. Exits `1` when blocked and `0` when allowed or warned.
 
 ```bash
-mcp-sentinel check <payload.json> [--config <path>] [--mode <enforce|audit>] [--direction <request|response>] [--json]
+fortnite-build-archive check <payload.json> [--config <path>] [--mode <enforce|audit>] [--direction <request|response>] [--json]
 ```
 
-### `mcp-sentinel init`
+### `fortnite-build-archive init`
 Write a clean starter `sentinel.config.json` (refuses to overwrite unless `--force` is passed).
 
 ```bash
-mcp-sentinel init [config-path] [--force]
+fortnite-build-archive init [config-path] [--force]
 ```
 
 ---
@@ -323,7 +323,7 @@ mcp-sentinel init [config-path] [--force]
 
 ## Policy Configuration
 
-Generated via `mcp-sentinel init` (`sentinel.config.json`):
+Generated via `fortnite-build-archive init` (`sentinel.config.json`):
 
 ```json
 {
@@ -401,7 +401,7 @@ Each line in a trace file is a self-contained, secret-redacted `TraceEvent` JSON
 
 ## Programmatic API
 
-MCP Sentinel can also be embedded directly in TypeScript/Node.js test harnesses, custom agent runtimes, or CI pipelines:
+Fortnite Build Archive can also be embedded directly in TypeScript/Node.js test harnesses, custom agent runtimes, or CI pipelines:
 
 ```ts
 import {
@@ -411,7 +411,7 @@ import {
   redactSecretsInText,
   runStdioProxy,
   validateConfig,
-} from 'mcp-sentinel';
+} from 'fortnite-build-archive';
 
 const config = validateConfig({
   mode: 'enforce',
@@ -449,7 +449,7 @@ await runStdioProxy({
 ## Project Layout
 
 ```text
-mcp-sentinel/
+fortnite-build-archive/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   │   ├── bug_report.md       # Structured bug report template
@@ -537,11 +537,11 @@ Inspection overhead stays in the **low single-digit microseconds** per MCP tool 
 
 ## FAQ & Troubleshooting
 
-**Does MCP Sentinel corrupt MCP JSON-RPC output?**  
+**Does Fortnite Build Archive corrupt MCP JSON-RPC output?**  
 No. All live telemetry logs write exclusively to `stderr` (and can be silenced completely with `--quiet`). `stdout` carries only valid JSON-RPC frames in the client's wire framing format (`ndjson` or `Content-Length`).
 
 **How do I prevent false positives on a specific legitimate tool?**  
-Start with `--mode audit` to observe real traffic, inspect the trace with `mcp-sentinel inspect`, and tune `blockOnSeverity`, `allowedRoots`, or specific detector toggles (`detectSecrets`, `detectDestructiveCommands`, `detectPromptInjection`) in `sentinel.config.json`.
+Start with `--mode audit` to observe real traffic, inspect the trace with `fortnite-build-archive inspect`, and tune `blockOnSeverity`, `allowedRoots`, or specific detector toggles (`detectSecrets`, `detectDestructiveCommands`, `detectPromptInjection`) in `sentinel.config.json`.
 
 **Does Sentinel respect `NO_COLOR`?**  
 Yes. ANSI styling is automatically disabled when `NO_COLOR` is set or when the output stream is not a TTY.

@@ -45,7 +45,7 @@ async function waitForResponses(
 }
 
 test('runStdioProxy allows safe calls, blocks dangerous calls before execution, and records traces', async () => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'mcp-sentinel-test-'));
+  const tempDir = mkdtempSync(join(tmpdir(), 'fortnite-build-archive-test-'));
   const tracePath = join(tempDir, 'session.jsonl');
 
   try {
@@ -135,7 +135,7 @@ test('runStdioProxy allows safe calls, blocks dangerous calls before execution, 
 });
 
 test('runStdioProxy redacts secrets in tool responses when severity is below block threshold', async () => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'mcp-sentinel-redact-'));
+  const tempDir = mkdtempSync(join(tmpdir(), 'fortnite-build-archive-redact-'));
   const tracePath = join(tempDir, 'redact.jsonl');
 
   try {

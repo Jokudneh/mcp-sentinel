@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a bug, framing issue, or false positive in MCP Sentinel
+about: Report a bug, framing issue, or false positive in Fortnite Build Archive
 title: "[bug] "
 labels: bug
 ---
@@ -11,7 +11,7 @@ labels: bug
 
 ## Reproduction Steps
 
-1. Command run (e.g. `mcp-sentinel proxy ...` or `mcp-sentinel check ...`):
+1. Command run (e.g. `fortnite-build-archive proxy ...` or `fortnite-build-archive check ...`):
 2. Minimal JSON-RPC payload or config snippet (redact any real secrets):
 3. Observed output / exit code:
 
@@ -19,5 +19,5 @@ labels: bug
 
 - **Node.js version:**
 - **OS:**
-- **MCP Sentinel version:**
+- **Fortnite Build Archive version:**
 - **Wrapped MCP server (if applicable):**

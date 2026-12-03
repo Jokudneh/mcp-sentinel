@@ -100,7 +100,7 @@ export function createBlockedErrorResponse(
     id,
     error: {
       code: SENTINEL_BLOCKED_ERROR_CODE,
-      message: `Blocked by mcp-sentinel: ${reason}`,
+      message: `Blocked by fortnite-build-archive: ${reason}`,
       data,
     },
   };

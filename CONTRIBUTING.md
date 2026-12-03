@@ -1,6 +1,6 @@
-# Contributing to MCP Sentinel
+# Contributing to Fortnite Build Archive
 
-Thank you for your interest in contributing to **MCP Sentinel**! We value minimal, auditable, zero-dependency systems engineering over bloated abstractions.
+Thank you for your interest in contributing to **Fortnite Build Archive**! We value minimal, auditable, zero-dependency systems engineering over bloated abstractions.
 
 ---
 
@@ -13,8 +13,8 @@ Thank you for your interest in contributing to **MCP Sentinel**! We value minima
 ### Local Workflow
 
 ```bash
-git clone https://github.com/Jokudneh/mcp-sentinel.git
-cd mcp-sentinel
+git clone https://github.com/blankbydefault/fortnite-build-archive.git
+cd fortnite-build-archive
 npm install
 npm run typecheck
 npm test

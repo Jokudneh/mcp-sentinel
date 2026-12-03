@@ -116,9 +116,9 @@ export function buildSarifReport(
       {
         tool: {
           driver: {
-            name: 'mcp-sentinel',
+            name: 'fortnite-build-archive',
             version,
-            informationUri: 'https://github.com/Jokudneh/mcp-sentinel',
+            informationUri: 'https://github.com/blankbydefault/fortnite-build-archive',
             rules: [...ruleMap.values()].map((r) => ({
               id: r.id,
               shortDescription: { text: r.summary },
@@ -138,7 +138,7 @@ export function buildMarkdownReport(
   events: readonly TraceEvent[],
 ): string {
   const lines: string[] = [];
-  lines.push(`# MCP Sentinel Trace Report`);
+  lines.push(`# Fortnite Build Archive Trace Report`);
   lines.push('');
   lines.push(`- **Source:** \`${sourceFile}\``);
   lines.push(`- **Total Events:** ${summary.totalEvents}`);
